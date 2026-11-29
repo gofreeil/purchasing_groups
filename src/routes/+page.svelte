@@ -319,7 +319,7 @@
             {/if}
             {#if joined.has(campaign.slug)}
                 <DoneHand label={$t.purchases.doneShort} title={$t.purchases.tapHintDone} />
-            {:else}
+            {:else if !campaign.frozen}
                 <TapHint label={$t.purchases.tapHint} />
             {/if}
             <div class="purchase-img-frame" class:fuel-zoom={campaign.slug === 'fuel'}>
