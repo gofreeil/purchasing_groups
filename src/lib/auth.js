@@ -91,5 +91,10 @@ export function isSuperAdmin(user) {
  * @param {{ app_role?: string } | null | undefined} user
  */
 export function isAdmin(user) {
-    return !!user && (user.app_role === 'super_admin' || user.app_role === 'neighborhood_admin');
+    return (
+        !!user &&
+        (user.app_role === 'super_admin' ||
+            user.app_role === 'purchasing_admin' ||
+            user.app_role === 'neighborhood_admin')
+    );
 }

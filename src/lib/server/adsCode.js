@@ -67,7 +67,9 @@ async function resolveAdminUserIds() {
     const owner = await resolveOwnerUserId();
     if (owner) ids.add(owner);
     try {
-        const res = await api('/api/users?filters[app_role][$eq]=super_admin&pagination[limit]=100');
+        const res = await api(
+            '/api/users?filters[app_role][$in][0]=super_admin&filters[app_role][$in][1]=purchasing_admin&pagination[limit]=100'
+        );
         if (res.ok) {
             const users = await res.json();
             if (Array.isArray(users)) {
