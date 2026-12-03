@@ -25,7 +25,7 @@ export function authCookieOptions(url) {
         path: '/',
         httpOnly: true,
         sameSite: 'lax',
-        maxAge: 60 * 60 * 24 * 30, // 30 ימים
+        maxAge: 60 * 60 * 24 * 365, // שנה, כמו תוקף ה-JWT
     };
     if (isLocalhost) {
         opts.secure = false;
