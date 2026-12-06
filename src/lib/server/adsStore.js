@@ -705,8 +705,21 @@ export function computeTrash(list) {
             kind: a.deletedAt ? 'deleted' : 'expired',
             at: a.deletedAt || a.expiresAt,
             requestedDurationDays: a.requestedDurationDays,
+            // שנמחקה לא נמצאת ברשימת הפרסומות של המסך - כאן כל מה שכרטיס הטור
+            // (AdCard) צריך לתצוגה המקדימה. התמונות כמו שהן ברשומה: הנתיב
+            // /api/ad-image מגיש מאושרות חיות בלבד, ומסך הניהול כבר מקבל base64.
             ...(a.deletedAt
-                ? { mainImage: a.mainImage, mainImageFit: a.mainImageFit, cta: a.cta, gradient: a.gradient }
+                ? {
+                    subtitle: a.subtitle,
+                    mainImage: a.mainImage,
+                    mainImageFit: a.mainImageFit,
+                    logo: a.logo,
+                    cta: a.cta,
+                    hover: a.hoverText,
+                    gradient: a.gradient,
+                    adStyle: a.landing?._adStyle ?? null,
+                    shop: Boolean(a.landing?._shopProduct),
+                }
                 : {}),
         }))
         .sort((x, y) => (Date.parse(y.at) || 0) - (Date.parse(x.at) || 0));
