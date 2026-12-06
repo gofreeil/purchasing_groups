@@ -10,6 +10,7 @@
 	import AdsSidebar from "$lib/components/AdsSidebar.svelte";
 	import RightAdBanner from "$lib/components/RightAdBanner.svelte";
 	import MobileAdsDrawer from "$lib/components/MobileAdsDrawer.svelte";
+	import ViewAsUser from "$lib/components/ViewAsUser.svelte";
 	import MobileAdPopup from "$lib/components/MobileAdPopup.svelte";
 	import WelcomeScreen from "$lib/components/WelcomeScreen.svelte";
 	import SignupTip from "$lib/components/SignupTip.svelte";
@@ -164,6 +165,8 @@
 
 <!-- מסך פתיחה אחרי התחברות (מצטרפים / שבים) — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={displayName} />
+<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
+<ViewAsUser admin={Boolean(data.isAdmin)} />
 {#if data?.superAdmin && !isAdminArea}
 	<SiteEditor verified={data.editVerified} />
 {/if}

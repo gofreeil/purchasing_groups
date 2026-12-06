@@ -1,5 +1,6 @@
 import { listApproved, computeAdSlots, computeAdExtraSlots, adImageUrl, countPendingAds } from '$lib/server/adsStore.js';
 import { isAdmin, isSuperAdmin } from '$lib/auth.js';
+import { viewingAsUser } from '$lib/server/viewAs.js';
 import { getSiteContent } from '$lib/server/siteContentStore.js';
 import { isTotpVerified } from '$lib/server/superAdminTotp.js';
 
@@ -66,7 +67,8 @@ export async function load({ locals, cookies, fetch }) {
                 name: u.name ?? u.fullName ?? u.firstname ?? null,
                 // תמונת פרופיל (Strapi המשותף / Google) - לתצוגה בהדר
                 avatar_url: u.avatar_url ?? u.picture ?? u.avatar ?? null,
-                app_role: u.app_role ?? null,
+                // במצב "תצוגת משתמש רגיל" (viewAs.js) התפקיד לא נחשף לדפדפן
+                app_role: viewingAsUser() ? null : (u.app_role ?? null),
             }
             : null,
         // דגלי ההרשאה נגזרים כאן ולא בדפדפן: $lib/auth.js מייבא משתני
