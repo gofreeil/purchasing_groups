@@ -1,6 +1,6 @@
 import { isAdmin, isSuperAdmin } from '$lib/auth.js';
 import { getPendingCounts, noPendingCounts } from '$lib/server/membershipsSource.js';
-import { getExternalCounts } from '$lib/server/adminData.js';
+import { getExternalCounts, getLeadCounts } from '$lib/server/adminData.js';
 import { getSiteStats, siteStatsStrip } from '$lib/server/siteStats.js';
 
 /**
@@ -22,7 +22,7 @@ export async function load({ locals, fetch, depends }) {
 
     // כשל בכל אחד מהמקורות לא מפיל את הפאנל — הבועות פשוט מתאפסות,
     // והפס הקבוע של התנועה (כניסות / לחיצות) פשוט לא מוצג.
-    const [pending, traffic] = await Promise.all([
+    const [pending, traffic, leads] = await Promise.all([
         getExternalCounts({ fetch })
             .then((extra) => getPendingCounts(extra))
             .catch(() => noPendingCounts()),
@@ -31,7 +31,14 @@ export async function load({ locals, fetch, depends }) {
                   .then(siteStatsStrip)
                   .catch(() => null)
             : Promise.resolve(null),
+        getLeadCounts({ fetch, jwt: locals.jwt }),
     ]);
 
-    return { isAdmin: true, superAdmin: isSuperAdmin(user), pending, traffic };
+    return {
+        isAdmin: true,
+        superAdmin: isSuperAdmin(user),
+        // לידים חדשים שעוד לא טופלו - בועה על "לידים" בסרגל הניווט
+        pending: { ...pending, leads: leads.fresh, total: pending.total + leads.fresh },
+        traffic,
+    };
 }

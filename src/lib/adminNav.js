@@ -20,7 +20,7 @@
  * @property {string} label    תווית קצרה — לסרגל הניווט
  * @property {string} title    כותרת מלאה — לאריח באזור האישי
  * @property {string} desc     משפט הסבר — לאריח באזור האישי
- * @property {'pending'|'expiring'|'ads'} [alert] איזה מונה-המתנה שייך למסך
+ * @property {'pending'|'expiring'|'ads'|'leads'} [alert] איזה מונה-המתנה שייך למסך
  * @property {'members'} [count] מונה "כמה נתונים יש" (תגית אפורה, לא התראה)
  * @property {boolean} [navOnly] מוצג רק בסרגל הניווט — לא כאריח באזור האישי
  */
@@ -35,6 +35,15 @@ export function adminNav(isAdmin, superAdmin = false) {
     if (!isAdmin) return [];
 
     return [
+        {
+            href: '/leads',
+            path: '/leads',
+            icon: '📥',
+            label: 'לידים',
+            title: 'לידים מטופסי ההצטרפות',
+            desc: 'מי השאיר פרטים, באיזו עסקה, ומה מצב הטיפול בו',
+            alert: 'leads',
+        },
         {
             href: '/admin?tab=pending',
             path: '/admin',

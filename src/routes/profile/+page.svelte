@@ -411,6 +411,22 @@
             </section>
         {/if}
 
+        <!-- ═══ נציג חברת שירות: קישור למסך הלידים של העסקאות ששויכו לו ═══ -->
+        {#if data.leads?.access}
+            <section>
+                <div class="tiles">
+                    <a class="tile" href="/leads">
+                        {#if data.leads.fresh > 0}
+                            <span class="tile-alert">{data.leads.fresh} חדשים</span>
+                        {/if}
+                        <span class="tile-icon" aria-hidden="true">📥</span>
+                        <strong>הלידים שלי</strong>
+                        <span>מי השאיר פרטים בעסקה שלכם, ומה מצב הטיפול בו</span>
+                    </a>
+                </div>
+            </section>
+        {/if}
+
         <!-- ═══ אריחי הניהול — לאדמינים בלבד ═══ -->
         {#if tiles.length}
             <section id="admin">

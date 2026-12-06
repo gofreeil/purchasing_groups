@@ -13,6 +13,7 @@
     import DoneHand from "$lib/components/DoneHand.svelte";
     import ShareResponseButton from "$lib/components/ShareResponseButton.svelte";
     import { responseOgMeta, responseSharePath } from "$lib/shareResponse.js";
+    import JoinForm from "$lib/components/JoinForm.svelte";
 
     /** @typedef {import('$lib/strapi.js').SatisfactionResponse} SatisfactionResponse */
     /**
@@ -186,12 +187,14 @@
         const timer = setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
         return () => clearTimeout(timer);
     });
-    // כל דרכי ההגעה לטופס עוברות כאן (הבאנר, שלב 1, הגלילה לטופס, סולר) -
-    // ולכן זה גם המקום היחיד שסופר "לחיצה על טופס ההצטרפות".
+    // טופס ההצטרפות הוא של האתר עצמו (JoinForm) ולא טופס גוגל חיצוני.
+    // null = סגור; '' = הטופס הרגיל; 'diesel' = טופס הסולר.
+    /** @type {string | null} */
+    let joinFormVariant = $state(null);
+    // "השארתי פרטים" נרשם רק אחרי שהטופס באמת נשלח
     function noteJoined() {
         markJoined(campaign);
         joined = true;
-        track('join_click', campaign);
     }
     let joinLinkDiesel = $derived(data.campaign?.join_link_diesel ?? "");
 
@@ -202,6 +205,7 @@
     let waGateOpen = $state(false);
     let waClicked = $state(false);
     let pendingJoinUrl = "";
+    let pendingVariant = "";
     function waAlreadyJoined() {
         try {
             return localStorage.getItem(WA_GATE_KEY) === "1";
@@ -209,17 +213,20 @@
             return false;
         }
     }
-    /** @param {string} url */
-    function openJoin(url) {
+    // כל דרכי ההגעה לטופס עוברות כאן (הבאנר, שלב 1, הגלילה לטופס, סולר) -
+    // ולכן זה גם המקום היחיד שסופר "לחיצה על טופס ההצטרפות".
+    /** @param {string} url @param {string} [variant] */
+    function openJoin(url, variant = "") {
         if (!url) return;
         if (campaign === "fuel" && !waAlreadyJoined()) {
             pendingJoinUrl = url;
+            pendingVariant = variant;
             waClicked = false;
             waGateOpen = true;
             return;
         }
-        noteJoined();
-        window.open(url, "_blank", "noopener");
+        track('join_click', campaign);
+        joinFormVariant = variant;
     }
     function onWaGroupClick() {
         waClicked = true;
@@ -229,7 +236,7 @@
     }
     function continueToForm() {
         waGateOpen = false;
-        openJoin(pendingJoinUrl);
+        openJoin(pendingJoinUrl, pendingVariant);
     }
 
     // pageData ממופה משדות ה-JSON שבסכמת Strapi לשמות המקוריים שמשמשים את ה-template למטה.
@@ -563,7 +570,7 @@
                 {@const isScrollToFormStep = i === 1 && !!pageData && joinLink}
                 {@const isShareStep = i === 2 && !!pageData}
                 {@const isFormStep = i === 0 && joinLink && !isPlansTableStep}
-                {@const stepHref = isPlansTableStep ? '#plans-table' : isScrollToFormStep ? '#join-cta' : isShareStep ? '/' : isFormStep ? joinLink : i === 2 ? whatsappLink : null}
+                {@const stepHref = isPlansTableStep ? '#plans-table' : isScrollToFormStep ? '#join-cta' : isShareStep ? '/' : isFormStep ? '#join-cta' : i === 2 ? whatsappLink : null}
                 {#if stepHref}
                     <a
                         class="step step-link"
@@ -701,9 +708,7 @@
         <div id="join-cta" class="join-cta-wrap">
             <span class="join-cta-hand">👈</span>
             <a
-                href={joinLink}
-                target="_blank"
-                rel="noopener"
+                href="#join-cta"
                 class="join-cta-banner"
                 class:clicked={joinCtaClicked}
                 bind:this={joinCtaEl}
@@ -783,12 +788,10 @@
         <div class="join-cta-wrap">
             <span class="join-cta-hand">👈</span>
             <a
-                href={joinLinkDiesel}
-                target="_blank"
-                rel="noopener"
+                href="#join-cta"
                 class="join-cta-banner"
                 aria-label="טופס הצטרפות להנחה בסולר"
-                onclick={noteJoined}
+                onclick={(e) => { e.preventDefault(); openJoin(joinLinkDiesel, "diesel"); }}
             >
                 {#if joined}
                     <DoneHand label={$t.purchases.doneShort} title={$t.purchases.tapHintDone} />
@@ -936,6 +939,16 @@
                 <button type="button" class="wa-gate-close" onclick={() => (waGateOpen = false)}>ביטול</button>
             </div>
         </div>
+    {/if}
+
+    {#if joinFormVariant !== null}
+        <JoinForm
+            slug={campaign}
+            variant={joinFormVariant}
+            user={data.user}
+            onclose={() => (joinFormVariant = null)}
+            ondone={noteJoined}
+        />
     {/if}
 
     {#if shareToast}

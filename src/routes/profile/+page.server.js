@@ -18,6 +18,7 @@ import {
 } from '$lib/server/adsStore.js';
 import { normalizePlanDays, planLabel } from '$lib/adPlans.js';
 import { failReason } from '$lib/strapi.js';
+import { getLeadCounts } from '$lib/server/adminData.js';
 
 /**
  * האזור האישי — העסקאות שהמשתמש חבר בהן, ממתי, עד מתי וכמה חסך.
@@ -60,6 +61,8 @@ export async function load({ locals, fetch }) {
         campaigns,
         isAdmin: isAdmin(user),
         superAdmin: isSuperAdmin(user),
+        // נציג חברת שירות (לא אדמין) שהמייל שלו שויך לעסקה - קישור למסך הלידים
+        leads: isAdmin(user) ? null : await getLeadCounts({ fetch, jwt: locals.jwt }),
     };
 }
 

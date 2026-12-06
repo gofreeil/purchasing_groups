@@ -16,6 +16,9 @@
 	import SiteEditor from "$lib/components/SiteEditor.svelte";
 	import { setTextReplacements, refreshTextReplacements } from "$lib/textReplace.js";
 	import { OTHER_NETWORK_SITES } from "$lib/seo.js";
+	import JoinForm from "$lib/components/JoinForm.svelte";
+	import { flushOutbox } from "$lib/leadOutbox.js";
+	import { OFFER_SLUG } from "$lib/joinForms.js";
 
 	let { data, children } = $props();
 
@@ -37,6 +40,17 @@
 			document.documentElement.dir = newLang === "he" ? "rtl" : "ltr";
 		}
 	}
+
+	// "הוסף הצעה" שבתחתית האתר - טופס של האתר (במקום טופס גוגל)
+	let offerFormOpen = $state(false);
+
+	// טפסי הצטרפות שלא הצליחו להישלח (שרת/רשת נפלו) נשלחים שוב לבד:
+	// בכל כניסה לאתר, וברגע שהרשת חוזרת. ראה $lib/leadOutbox.js.
+	onMount(() => {
+		flushOutbox();
+		window.addEventListener("online", flushOutbox);
+		return () => window.removeEventListener("online", flushOutbox);
+	});
 
 	// Set direction on initial load
 	onMount(() => {
@@ -452,11 +466,10 @@
 				<span class="footer-brand-text">{$t.footer.clickForActivity}</span>
 			</a>
 
-			<a
-				href="https://docs.google.com/forms/d/e/1FAIpQLSeK7H6wdZnAddeD7TuQwutsEYAT3AKkMh6L82gX797DVw8sRQ/viewform?usp=dialog"
-				target="_blank"
-				rel="noopener noreferrer"
-				class="add-business-btn footer-offer-btn">{$t.addOffer}</a
+			<button
+				type="button"
+				class="add-business-btn footer-offer-btn"
+				onclick={() => (offerFormOpen = true)}>{$t.addOffer}</button
 			>
 
 			<nav class="footer-links" aria-label="ניווט תחתון">
@@ -481,6 +494,10 @@
 			</p>
 		</div>
 	</footer>
+
+	{#if offerFormOpen}
+		<JoinForm slug={OFFER_SLUG} user={data.user} onclose={() => (offerFormOpen = false)} />
+	{/if}
 </div>
 
 <style>

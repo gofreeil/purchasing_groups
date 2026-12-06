@@ -4,6 +4,7 @@
 import { fetchSatisfactionResponses } from '$lib/strapi.js';
 import { getCampaignList } from '$lib/campaigns.js';
 import { countPendingAds } from '$lib/server/adsStore.js';
+import { STRAPI_URL } from '$lib/auth.js';
 
 const RATINGS_TTL_MS = 60_000;
 /** @type {{ at: number, value: any[] } | null} */
@@ -28,6 +29,27 @@ export async function getAllRatings({ fetch: f = fetch } = {}) {
 
     ratingsCache = { at: Date.now(), value };
     return value;
+}
+
+/**
+ * כמה לידים חדשים ממתינים למשתמש הזה, והאם יש לו בכלל גישה למסך הלידים
+ * (אדמין, או חברת שירות שהמייל שלה שויך לעסקה). כשל = אין בועה.
+ * @param {{ fetch?: typeof fetch, jwt?: string | null }} opts
+ * @returns {Promise<{ fresh: number, access: boolean }>}
+ */
+export async function getLeadCounts({ fetch: f = fetch, jwt }) {
+    if (!jwt) return { fresh: 0, access: false };
+    try {
+        const res = await f(`${STRAPI_URL}/api/pg-leads/counts`, {
+            headers: { Authorization: `Bearer ${jwt}` },
+            signal: AbortSignal.timeout(3000),
+        });
+        if (!res.ok) return { fresh: 0, access: false };
+        const d = (await res.json())?.data ?? {};
+        return { fresh: Number(d.fresh) || 0, access: Boolean(d.access) };
+    } catch {
+        return { fresh: 0, access: false };
+    }
 }
 
 /** דירוג שעדיין לא קיבל מענה מהצוות — זה מה שסופרת הבועה האדומה.
