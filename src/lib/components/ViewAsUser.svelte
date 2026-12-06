@@ -56,8 +56,9 @@
 <style>
     .vau {
         position: fixed;
-        bottom: 10px;
-        left: 10px;
+        bottom: 24px;
+        /* מימין לגלגל השיניים (⚙️ עריכת כיתובים) שיושב באותה פינה */
+        left: 68px;
         z-index: 90;
         padding: 5px 11px;
         border-radius: 999px;

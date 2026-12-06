@@ -94,18 +94,6 @@ export const ads = [
 		color: "linear-gradient(90deg, #9333ea, #4338ca)",
 	},
 	{
-		id: 4,
-		title: "מועדון המשקיעים החברתי",
-		description: "התחבר עם קבוצת המשקיעים שלנו",
-		cta: "התחבר עם קבוצת המשקיעים שלנו",
-		href: "https://www.melecshop.com/page/free",
-		image: "/assets/partners/investments.webp",
-		thumb: "/assets/partners/investments-thumb.webp",
-		width: 720,
-		height: 480,
-		color: "linear-gradient(90deg, #d97706, #ea580c)",
-	},
-	{
 		id: 6,
 		title: "בעלי מקצוע כשירים",
 		description: "חתמו על תנאי הקהילה ונותנים לנו הנחות והטבות יחודיות",
