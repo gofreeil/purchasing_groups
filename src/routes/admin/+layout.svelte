@@ -58,6 +58,7 @@
             <div class="panel-actions">
                 <button type="button" class="ghost-btn" onclick={goBack}>↩ חזור</button>
                 <a class="ghost-btn" href="/profile">👤 האזור האישי</a>
+                <a class="ghost-btn" href="https://gofreeil.com/contracts/purchasing_group">📜 ההסכם</a>
                 <a class="ghost-btn" href="/">← לאתר</a>
             </div>
         </div>
