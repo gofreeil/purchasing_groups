@@ -2,13 +2,28 @@ import { fail, redirect } from '@sveltejs/kit';
 import { AUTH_COOKIE, STRAPI_URL, authCookieOptions } from '$lib/auth.js';
 import { displayName } from '$lib/displayName.js';
 
+// מספר הוואטסאפ של אדמין הרשת (כפתור "נתקלת בבעיה?"): מקור אחד באתר הקהילה, עם גיבוי קבוע
+/** @type {{ at: number, wa: string } | null} */
+let supportWaCache = null;
+async function fetchSupportWa() {
+	if (supportWaCache && Date.now() - supportWaCache.at < 5 * 60_000) return supportWaCache.wa;
+	let wa = '972508750632';
+	try {
+		const r = await fetch('https://community.gofreeil.com/api/support-wa', { signal: AbortSignal.timeout(1500) });
+		const j = await r.json();
+		if (j?.wa && /^\d{11,13}$/.test(j.wa)) wa = j.wa;
+	} catch { /* נשאר הגיבוי */ }
+	supportWaCache = { at: Date.now(), wa };
+	return wa;
+}
+
 /**
  * זיהוי מראש דרך העוגייה המשותפת gofreeil-auth (.gofreeil.com): hooks.server.js
  * כבר אימת אותה מול Strapi ומילא את locals.user, ולכן מי שכבר מחובר באתר אחר
  * של יוצאים לחירות רואה "המשך כ-<שם>" בלחיצה אחת. עוגייה מתה או חסרה → null,
  * וכפתור ה-SSO מוצג כאפשרות משנית בלבד (לא כהבטחה שתיכשל).
  */
-export function load({ locals }) {
+export async function load({ locals }) {
     /** @type {string | null} */
     let ssoName = null;
     try {
@@ -17,7 +32,7 @@ export function load({ locals }) {
     } catch {
         /* מציגים את הדף הרגיל */
     }
-    return { ssoName };
+    return { ssoName, supportWa: await fetchSupportWa() };
 }
 
 /**
