@@ -1,4 +1,5 @@
 <script>
+	import ProfileQuickMenu from '$lib/components/ProfileQuickMenu.svelte';
 	import { headerHeight } from '$lib/actions/headerHeight';
 	import { onMount } from "svelte";
 	import { page, navigating } from "$app/stores";
@@ -167,6 +168,10 @@
 <WelcomeScreen userName={displayName} />
 <!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
 <ViewAsUser admin={Boolean(data.isAdmin)} />
+<ProfileQuickMenu
+	items={data.user ? [{ href: '/profile', icon: '👤', label: 'האזור האישי' }, { href: '/advertise', icon: '📢', label: 'פרסום אצלנו' }, { href: '/about', icon: 'ℹ️', label: 'אודות' }] : []}
+	adminItems={[{ href: '/profile#admin', icon: '🛡️', label: 'ניהול' }, { href: '/admin/ads', icon: '📋', label: 'ניהול פרסומות' }]} userToggle={{ admin: Boolean(data.isAdmin) }}
+/>
 {#if data?.superAdmin && !isAdminArea}
 	<SiteEditor verified={data.editVerified} />
 {/if}
