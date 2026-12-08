@@ -1,4 +1,6 @@
-import { AUTH_COOKIE, fetchCurrentUser } from '$lib/auth.js';
+import { AUTH_COOKIE, authCookieOptions, fetchCurrentUser } from '$lib/auth.js';
+import { signedOutSince } from '$lib/server/signedOut.js';
+import { OWN_COOKIE, MARK_COOKIE, rememberSession, forgetSession } from '$lib/server/ownSession.js';
 
 /**
  * נתיב תמונות הפרסומות ציבורי לחלוטין ולא תלוי-משתמש, ולכן עוקף את שרשרת
@@ -46,6 +48,16 @@ export async function handle({ event, resolve }) {
         return resolve(event);
     }
 
+    const isPage =
+        event.request.method === 'GET' &&
+        (event.request.headers.get('accept') ?? '').includes('text/html');
+    // העוגייה המשותפת נמחקה בלי שמישהו לחץ "התנתקות" → משחזרים מהעוגייה של האתר
+    const own = event.cookies.get(OWN_COOKIE);
+    if (own && !event.cookies.get(AUTH_COOKIE)) {
+        if (signedOutSince(event.cookies, event.cookies.get(MARK_COOKIE))) forgetSession(event.cookies);
+        else if (isPage) event.cookies.set(AUTH_COOKIE, own, authCookieOptions(event.url));
+    }
+
     const jwt = event.cookies.get(AUTH_COOKIE);
     if (jwt) {
         // רשת ביטחון אחרונה: הקוד הזה רץ לפני כל דף באתר, ולכן כל חריגה כאן
@@ -58,6 +70,7 @@ export async function handle({ event, resolve }) {
             event.locals.user = null;
         }
         event.locals.jwt = jwt;
+        if (isPage && event.locals.user) rememberSession(event.cookies, jwt, event.url);
     } else {
         event.locals.user = null;
         event.locals.jwt = null;
