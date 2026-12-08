@@ -170,7 +170,7 @@
 <ViewAsUser admin={Boolean(data.isAdmin)} />
 <ProfileQuickMenu
 	items={data.user ? [{ href: '/profile', icon: '👤', label: 'האזור האישי' }, { href: '/advertise', icon: '📢', label: 'פרסום אצלנו' }, { href: '/about', icon: 'ℹ️', label: 'אודות' }] : []}
-	adminItems={[{ href: '/profile#admin', icon: '🛡️', label: 'ניהול' }, { href: '/admin/ads', icon: '📋', label: 'ניהול פרסומות' }]} userToggle={{ admin: Boolean(data.isAdmin) }}
+	adminItems={[{ href: '/profile#admin', icon: '🛡️', label: 'ניהול' }, { href: '/admin/ads', icon: '📋', label: 'ניהול פרסומות' }]} userToggle={{ guest: true, admin: Boolean(data.isAdmin), superAdmin: Boolean(data.superAdmin) }}
 />
 {#if data?.superAdmin && !isAdminArea}
 	<SiteEditor verified={data.editVerified} />

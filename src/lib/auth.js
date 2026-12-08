@@ -3,7 +3,7 @@
 // בפיתוח (localhost) לא ניתן להגדיר Domain חוצה — נשמטת ההגדרה, ועוגיה תוקפת רק ל-localhost.
 
 import { env } from '$env/dynamic/private';
-import { viewingAsUser } from '$lib/server/viewAs.js';
+import { viewingAsUser, viewingAsAdmin } from '$lib/server/viewAs.js';
 
 export const AUTH_COOKIE = 'gofreeil-auth';
 export const STRAPI_URL = (env.STRAPI_URL || 'https://api.gofreeil.com').replace(/\/$/, '');
@@ -84,7 +84,7 @@ export async function fetchCurrentUser(jwt, { fetch: f = fetch } = {}) {
 /** @param {{ app_role?: string } | null | undefined} user */
 export function isSuperAdmin(user) {
     if (viewingAsUser()) return false; // מנהל/ת במצב "תצוגת משתמש רגיל"
-    return !!user && user.app_role === 'super_admin';
+    return !!user && user.app_role === 'super_admin' && !viewingAsAdmin();
 }
 
 /**
