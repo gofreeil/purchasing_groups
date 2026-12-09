@@ -213,7 +213,9 @@ export async function submitAd(payload, { fetch: f = fetch } = {}) {
             submitted_by_name: owner?.name ?? '',
             submitted_at: new Date().toISOString(),
         },
-        { fetch: f },
+        // גוף עם תמונות base64 (עד ~1MB): 3 השניות הרגילות חותכות את הכתיבה
+        // באמצע, והמפרסם מקבל שגיאה על מודעה שאולי כן נשמרה
+        { fetch: f, timeoutMs: 20_000 },
     );
     invalidateAdsCache();
     const row = res?.data;

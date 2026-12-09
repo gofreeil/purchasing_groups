@@ -1,5 +1,6 @@
 <script>
     import { enhance } from '$app/forms';
+    import { revealFlash } from '$lib/flashScroll.js';
     import {
         FIELD_GROUPS,
         fieldsOf,
@@ -11,6 +12,7 @@
     let campaign = $derived(data.campaign);
     let editedKeys = $derived(new Set(campaign.editedKeys ?? []));
     let saving = $state(false);
+    let netError = $state('');
 
     /** @type {Record<string, string>} */
     const STATUS_HE = {
@@ -19,12 +21,30 @@
         inactive: 'מוסתרת',
     };
 
+    // הודעת "נשמר"/"נכשל" מוצגת בראש הדף - גוללים אליה כדי שמי שלחץ למטה יראה מה קרה
+    $effect(() => {
+        if (form?.error || form?.message) revealFlash();
+    });
+
+    /** @param {any} args */
+    async function finishSubmit({ result, update }) {
+        try {
+            // ניתוק רשת: לא עוברים לדף שגיאה ולא מאבדים את העריכות שבטופס
+            if (result.type === 'error') {
+                netError = 'אין חיבור לשרת - השינויים לא נשמרו, אבל מה שערכתם עדיין בטופס. נסו שוב בעוד רגע.';
+                await revealFlash();
+                return;
+            }
+            await update({ reset: false });
+        } finally {
+            saving = false;
+        }
+    }
+
     const submitSave = () => {
         saving = true;
-        return async (/** @type {any} */ { update }) => {
-            await update({ reset: false });
-            saving = false;
-        };
+        netError = '';
+        return finishSubmit;
     };
 
     const confirmReset = () => (/** @type {any} */ { cancel }) => {
@@ -33,10 +53,8 @@
             return;
         }
         saving = true;
-        return async (/** @type {any} */ { update }) => {
-            await update({ reset: false });
-            saving = false;
-        };
+        netError = '';
+        return finishSubmit;
     };
 </script>
 
@@ -66,10 +84,11 @@
     שבקוד, כך שגם אם Strapi לא זמין — האתר ממשיך להציג את התוכן המלא.
 </p>
 
-{#if form?.message}<div class="alert ok">{form.message}</div>{/if}
-{#if form?.error}<div class="alert error">{form.error}</div>{/if}
+{#if form?.message}<div class="alert ok" data-flash>{form.message}</div>{/if}
+{#if form?.error}<div class="alert error" data-flash role="alert">{form.error}</div>{/if}
+{#if netError}<div class="alert error" data-flash role="alert">{netError}</div>{/if}
 
-<form method="POST" action="?/save" use:enhance={submitSave}>
+<form method="POST" action="?/save" use:enhance={submitSave} novalidate>
     {#each FIELD_GROUPS as group (group.key)}
         <section class="group">
             <h3>{group.icon} {group.title}</h3>
@@ -103,6 +122,7 @@
                             <input
                                 type={field.type === 'url' ? 'url' : 'text'}
                                 name={field.key}
+                                maxlength={field.type === 'url' ? undefined : 255}
                                 value={formatFieldValue(field, value)}
                                 dir={field.type === 'url' ? 'ltr' : 'auto'}
                             />

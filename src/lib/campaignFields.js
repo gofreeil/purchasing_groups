@@ -8,6 +8,8 @@
 // הקובץ נטען גם בדפדפן — אסור לייבא לכאן מודולי $lib/server.
 // ============================================================
 
+import { clip, fitUrl, STRING_MAX } from '$lib/fieldLimits.js';
+
 /**
  * @typedef {Object} CampaignField
  * @property {string} key
@@ -94,6 +96,17 @@ export function isEmptyValue(v) {
 export function parseFieldValue(field, raw) {
     const str = raw === null ? '' : String(raw);
     switch (field.type) {
+        // text / url / select נשמרים בעמודות string של Strapi (255 תווים); ערך ארוך יותר
+        // מפיל את השמירה כולה ב-500 גנרי (כך נפלה הגשת עסק באינדקס על קישור של 480 תווים).
+        // לכן חותכים / מחלצים במקום להיכשל: קישור שהודבק בתוך טקסט ← הקישור עצמו,
+        // כתובת בלי https:// ← עם https://, וקישור שעדיין ארוך מדי ← בלי פרמטרי השאילתה.
+        case 'url': {
+            const typed = str.trim();
+            return typed ? fitUrl(typed, STRING_MAX) || clip(typed, STRING_MAX) : '';
+        }
+        case 'text':
+        case 'select':
+            return clip(str, STRING_MAX);
         case 'boolean':
             return str === 'on' || str === 'true';
         case 'number': {
@@ -111,6 +124,7 @@ export function parseFieldValue(field, raw) {
             }
         }
         default:
+            // textarea = עמודת text (בלי הגבלה)
             return str.trim();
     }
 }

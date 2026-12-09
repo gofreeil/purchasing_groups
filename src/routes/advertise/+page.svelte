@@ -1,6 +1,9 @@
 <script>
+    import { tick } from "svelte";
     import { browser } from "$app/environment";
     import { goto } from "$app/navigation";
+    import { fitEmail } from "$lib/fieldLimits.js";
+    import { revealById } from "$lib/formFeedback.js";
     import { evaluateDiscount, discountAmount, DEFAULT_DISCOUNT_CODES } from "$lib/discountCodes.js";
     // הקוד עצמו לא מוצג בשום מקום בדף - מי שמזין אותו בשדה ההנחה עדיין מקבל פטור.
     import { FREE_PROMO, FREE_PROMO_DISCOUNT } from "$lib/freePromo.js";
@@ -148,9 +151,12 @@
     const OWNER_DISCOUNT = { id: "owner-code", label: "קוד בעלים", code: "", kind: "free", percent: 100, active: true };
     let ownerCodeOk = $state(false);
     let ownerChecking = $state(false);
+    // הבדיקה מול השרת לא הצליחה (רשת/שרת) - שונה מ"הקוד לא מזוהה", שלא ייראה כאילו הקוד שגוי
+    let ownerCheckFailed = $state(false);
     $effect(() => {
         const code = discountInput.trim();
         ownerCodeOk = false;
+        ownerCheckFailed = false;
         if (!browser || !code || localEval.reason !== "unknown") {
             ownerChecking = false;
             return;
@@ -165,8 +171,14 @@
                     body: JSON.stringify({ code }),
                 });
                 const out = res.ok ? await res.json() : null;
-                if (!cancelled) ownerCodeOk = Boolean(out?.ok);
-            } catch { /* נשאר "לא מזוהה" */ }
+                if (!cancelled) {
+                    ownerCodeOk = Boolean(out?.ok);
+                    // 4xx = השרת ענה "לא" (קוד שגוי / יותר מדי ניסיונות); 5xx = לא הצלחנו לבדוק
+                    ownerCheckFailed = !res.ok && res.status >= 500;
+                }
+            } catch {
+                if (!cancelled) ownerCheckFailed = true;
+            }
             if (!cancelled) ownerChecking = false;
         }, 400);
         return () => { cancelled = true; clearTimeout(t); };
@@ -200,11 +212,26 @@
     let emailSent = $state(false);
     let emailError = $state("");
 
+    /** הודעה ליד כפתור שליחת המייל + גלילה אליה (בדפדפן-פנים אין בועת אימות) @param {string} msg */
+    async function showEmailError(msg) {
+        emailError = msg;
+        await tick();
+        revealById("ap-email-error");
+    }
+
     async function sendOrderEmail() {
-        if (!userEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
-            emailError = "נא להזין כתובת אימייל תקינה";
+        if (emailSending) return;
+        // כתובת שהודבקה עם שם ("דנה <dana@gmail.com>") - חולצת הכתובת במקום לחסום
+        const cleaned = fitEmail(userEmail, 254);
+        if (!cleaned) {
+            await showEmailError(
+                userEmail.trim()
+                    ? "כתובת האימייל לא נראית תקינה - כך נראית כתובת תקינה: name@gmail.com"
+                    : "חסר למלא: כתובת אימייל. אפשר גם לשלוח את ההזמנה בוואטסאפ.",
+            );
             return;
         }
+        userEmail = cleaned;
         emailError = "";
         emailSending = true;
         try {
@@ -219,14 +246,17 @@
                     discountValue,
                 }),
             });
-            const out = await res.json();
-            if (out.success) {
+            // תשובה שאינה JSON (שער / תקלת תשתית) לא תפיל לנו "שגיאת רשת" מטעה
+            const out = await res.json().catch(() => null);
+            if (out?.success) {
                 emailSent = true;
             } else {
-                emailError = out.message || "שגיאה בשליחה - נסו שוב";
+                await showEmailError(
+                    out?.message || `שליחת המייל נכשלה (קוד ${res.status}). אפשר לנסות שוב או לשלוח את ההזמנה בוואטסאפ.`,
+                );
             }
         } catch {
-            emailError = "שגיאת רשת - נסו שוב";
+            await showEmailError("אין חיבור לשרת - נסו שוב בעוד רגע, או שלחו את ההזמנה בוואטסאפ.");
         } finally {
             emailSending = false;
         }
@@ -495,7 +525,7 @@
                             📧 קבל אישור הזמנה - מייל / וואטסאפ
                         </p>
                         <div class="ap-email-grid">
-                            <input type="tel" bind:value={userPhone} placeholder="050-1234567" dir="ltr" class="ap-input" />
+                            <input type="tel" inputmode="tel" bind:value={userPhone} placeholder="050-1234567" dir="ltr" maxlength="30" class="ap-input" />
                             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="ap-btn wa">
                                 💬 שלח בוואטסאפ
                             </a>
@@ -506,6 +536,10 @@
                                 bind:value={userEmail}
                                 placeholder="your@email.com"
                                 dir="ltr"
+                                maxlength="254"
+                                autocomplete="email"
+                                autocapitalize="none"
+                                spellcheck="false"
                                 class="ap-input"
                                 onkeydown={(e) => {
                                     if (e.key === "Enter") sendOrderEmail();
@@ -516,7 +550,7 @@
                             </button>
                         </div>
                         {#if emailError}
-                            <p class="ap-email-error">{emailError}</p>
+                            <p class="ap-email-error" id="ap-email-error" role="alert">{emailError}</p>
                         {/if}
                     </div>
                 {/if}
@@ -619,6 +653,8 @@
                     <p class="d-msg off">הקוד אינו פעיל כרגע</p>
                 {:else if ownerChecking}
                     <p class="d-msg off">בודק את הקוד...</p>
+                {:else if ownerCheckFailed}
+                    <p class="d-msg off">לא הצלחנו לבדוק את הקוד כרגע (תקלת חיבור). נסו שוב בעוד רגע.</p>
                 {:else}
                     <p class="d-msg unknown">הקוד שהוזן אינו מזוהה.</p>
                 {/if}

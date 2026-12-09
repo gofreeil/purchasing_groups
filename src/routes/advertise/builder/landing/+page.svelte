@@ -1,7 +1,8 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { browser } from "$app/environment";
     import { goto } from "$app/navigation";
+    import { fitUrl, fitEmail } from "$lib/fieldLimits.js";
     import { adPlans, planFor, normalizePlanDays, DEFAULT_PLAN_DAYS } from "$lib/adPlans.js";
     import { AD_DRAFT_KEY, getAdEditTarget } from "$lib/adDraft.js";
     import { DEFAULT_AD_STYLE, parseAdStyle, lpLogoStyle } from "$lib/adStyle.js";
@@ -102,6 +103,14 @@
 
     // הודעת דחייה ליד אזור ההעלאה שבו אין מקום לתמונה
     let uploadIssue = $state({ zone: /** @type {'' | 'landing' | 'product'} */ (""), msg: "" });
+    // הודעת ההעלאה מוצגת מתחת לאזור ההעלאה - אם היא יצאה מהמסך, גוללים אליה
+    $effect(() => {
+        if (uploadIssue.msg) {
+            tick().then(() =>
+                document.querySelector(".upload-issue")?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+            );
+        }
+    });
 
     /** המודעה כפי שתישלח — הבסיס לכל מדידת משקל (זהה ל-payload של submitAd) */
     function buildPayloadSnapshot() {
@@ -161,12 +170,31 @@
      */
     async function processImageFile(file, target) {
         if (!file) return;
+        // ההודעה מוצגת ליד אזור ההעלאה ולא ב-alert(): דפדפן-פנים של וואטסאפ/טלגרם
+        // מדלג עליו, ואז "העליתי קובץ ולא קרה כלום"
+        const zone = target === "landing" ? "landing" : "product";
         if (!file.type.startsWith("image/")) {
-            alert("נא להעלות קובץ תמונה");
+            uploadIssue = { zone, msg: "נא להעלות קובץ תמונה (JPG, PNG או WebP)." };
+            return;
+        }
+        const unreadable =
+            "לא הצלחנו לקרוא את התמונה - ייתכן שהפורמט לא נתמך (למשל HEIC). נסו תמונה אחרת, או שמרו אותה כ-JPG או PNG.";
+        // HEIC/HEIF (צילום מאייפון) לא מוצג בדפדפנים, וקובץ קטן ממנו לא עובר דחיסה בכלל
+        if (/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) {
+            uploadIssue = { zone, msg: unreadable };
             return;
         }
         uploadIssue = { zone: "", msg: "" };
-        const res = await compressImageToFit(file, SIDE_IMAGE_MAX_BYTES);
+        /** @type {Awaited<ReturnType<typeof compressImageToFit>>} */
+        let res;
+        try {
+            res = await compressImageToFit(file, SIDE_IMAGE_MAX_BYTES);
+        } catch (err) {
+            // קובץ שהדפדפן לא מצליח לפענח (פגום / פורמט לא נתמך): הודעה ולא כישלון שקט
+            console.warn("image read failed:", file.type, file.size, err);
+            uploadIssue = { zone, msg: unreadable };
+            return;
+        }
         const url = String(res.dataUrl);
 
         // בדיקת התקציב הכולל: התמונה נכנסת רק אם כל המודעה נשארת מתחת לתקרה
@@ -478,9 +506,66 @@
     // ממילא נשמרת ל-localStorage בכל הקלדה — אז ההתחברות לא מאבדת כלום.
     let loggedIn = $derived(Boolean(data?.layoutUser));
     let canSubmit = $derived(fieldsComplete && !overweight && loggedIn);
+    // מה בדיוק חסר - כדי שההודעה ליד הכפתור תגיד איזה שדה, לא רק "חסר משהו"
+    let missingFields = $derived.by(() => {
+        /** @type {string[]} */
+        const m = [];
+        if (!mainImage) m.push("תמונה ראשית");
+        if (!title) m.push("כותרת");
+        if (!subtitle) m.push("סלוגן");
+        if (!hoverText) m.push("טקסט ריחוף");
+        if (!(phone || website)) m.push("דרך קשר (טלפון או אתר)");
+        if (!(landingHeadline || landingPitch)) m.push("כותרת או פתיח לדף הנחיתה");
+        return m;
+    });
     let submitting = $state(false);
     let submitted = $state(false);
     let submitError = $state("");
+    /** שדות שהותאמו / הושמטו לפני השליחה - מוצגים במסך התודה @type {string[]} */
+    let adjustNotes = $state([]);
+    /** @type {HTMLElement | null} */
+    let submitErrorEl = $state(null);
+
+    /** מציג את שגיאת השליחה ליד הכפתור וגולל אליה @param {string} msg */
+    async function failSubmit(msg) {
+        submitError = msg;
+        await tick();
+        submitErrorEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    /**
+     * קישור שהוקלד חלקית ("www.my-site.co.il") או מייל שהודבק עם שם מתאימים
+     * במקום להישלח כמו שהם: קישור בלי https:// נפתח כנתיב יחסי בדף המודעה, והמודעה
+     * יוצאת עם כפתור שבור. מה שלא ניתן להתאים מושמט, ומודיעים.
+     * @returns {string[]} הערות על מה שהותאם / הושמט
+     */
+    function fitContactFields() {
+        /** @type {string[]} */
+        const notes = [];
+        const w = website.trim();
+        if (w) {
+            const u = fitUrl(w, 500);
+            if (u) {
+                if (u !== w) notes.push("קישור האתר הושלם ל-" + u);
+                website = u;
+            } else {
+                notes.push("קישור האתר לא נראה תקין ולא נשמר");
+                website = "";
+            }
+        }
+        const m = email.trim();
+        if (m) {
+            const e = fitEmail(m);
+            if (e) {
+                if (e !== m) notes.push("כתובת המייל הותאמה ל-" + e);
+                email = e;
+            } else {
+                notes.push("כתובת המייל לא נראית תקינה ולא נשמרה");
+                email = "";
+            }
+        }
+        return notes;
+    }
 
     /** @param {Response} res */
     async function extractServerError(res) {
@@ -530,6 +615,14 @@
         submitting = true;
         submitError = "";
         try {
+            const notes = fitContactFields();
+            // הקישור היה דרך הקשר היחידה ולא תקין: לא שולחים מודעה בלי דרך קשר
+            if (!(phone.trim() || website)) {
+                await failSubmit(
+                    `${notes.join(". ")}${notes.length ? ". " : ""}צריך דרך קשר: הוסיפו טלפון, או תקנו את הקישור לאתר (למשל https://my-site.co.il).`,
+                );
+                return;
+            }
             const payload = buildPayloadSnapshot();
             if (!(await shrinkAdPayload(payload, AD_BODY_LIMIT)).ok) {
                 throw new Error("התמונות כבדות מדי לשליחה אחת - הקטינו את התמונה הראשית או תמונות המוצרים ונסו שוב");
@@ -542,14 +635,16 @@
             if (!res.ok) {
                 throw new Error(await extractServerError(res));
             }
+            adjustNotes = notes;
             submitted = true;
         } catch (e) {
+            // הטיוטה נשארת במכשיר ובטופס - שום דבר לא נמחק על כשל
             if (e instanceof TypeError) {
-                submitError = "בעיית תקשורת - בדקו את החיבור ונסו שוב";
+                await failSubmit("בעיית תקשורת - בדקו את החיבור ונסו שוב. הטיוטה נשמרה.");
             } else if (e instanceof Error && e.message) {
-                submitError = e.message;
+                await failSubmit(e.message);
             } else {
-                submitError = "השליחה נכשלה - נסו שוב בעוד רגע";
+                await failSubmit("השליחה נכשלה - נסו שוב בעוד רגע");
             }
         } finally {
             submitting = false;
@@ -1037,7 +1132,7 @@
                 {#if !fieldsComplete || overweight}
                     <p class="submit-note">
                         {#if !fieldsComplete}
-                            כדי לשלוח: תמונה, כותרת, סלוגן, טקסט ריחוף, דרך קשר וכותרת/פתיח לדף הנחיתה. חסר משהו? חזרו <button type="button" class="inline-link" onclick={goBack}>לעריכת הכרטיס</button>.
+                            כדי לשלוח חסר: <strong>{missingFields.join(", ")}</strong>. אפשר להשלים בדף הזה או <button type="button" class="inline-link" onclick={goBack}>בעריכת הכרטיס</button>.
                         {/if}
                         {#if overweight}
                             ⚖️ המודעה כבדה מדי ({fmtWeight(adWeightBytes)} מתוך {fmtWeight(AD_EFFECTIVE_LIMIT)} מותרים) —
@@ -1052,7 +1147,7 @@
                     </p>
                 {/if}
                 {#if submitError}
-                    <p class="submit-error">השליחה נכשלה: {submitError}</p>
+                    <p class="submit-error" role="alert" bind:this={submitErrorEl}>השליחה נכשלה: {submitError}</p>
                 {/if}
 
                 <button type="button" onclick={submitAd} disabled={submitting} aria-disabled={!canSubmit} class="submit-btn" class:enabled={canSubmit && !submitting}>
@@ -1076,6 +1171,9 @@
                             ברגע שתאושר - היא תופיע באתר ותקבלו עדכון.
                         {/if}
                     </p>
+                    {#if adjustNotes.length}
+                        <p class="adjust-notes">התאמנו אוטומטית: {adjustNotes.join(" · ")}. אפשר לתקן בעדכון הפרסומת.</p>
+                    {/if}
                     {#if !payCodeOk}
                         <a
                             href={"https://wa.me/972508750632?text=" + encodeURIComponent(`שלום, שלחתי פרסומת באתר קבוצות הרכישה ורוצה לתאם תשלום עבור ${payPlan.title} (${payPlan.price} ₪)`)}
@@ -1189,6 +1287,7 @@
         transition: background 0.2s;
     }
     .pay-wa:hover { background: #22c55e; }
+    .adjust-notes { margin: 0.4rem 0 0; font-size: 0.85rem; color: #fcd34d; }
     .pay-code {
         display: flex;
         gap: 0.5rem;

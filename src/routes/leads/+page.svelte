@@ -84,10 +84,16 @@
                         const lead = /** @type {any} */ (result.data.lead);
                         leads = leads.map((l) => (l.documentId === lead.documentId ? lead : l));
                         if (opts.reset) formElement.reset();
-                    } else if (result.type === 'failure') {
-                        error = String(result.data?.error ?? 'העדכון נכשל');
-                    } else if (result.type === 'error') {
-                        error = 'העדכון נכשל';
+                    } else {
+                        error =
+                            result.type === 'failure'
+                                ? String(result.data?.error ?? 'העדכון נכשל, נסו שוב')
+                                : 'העדכון נכשל - אין חיבור לשרת. נסו שוב.';
+                        // בורר הסטטוס כבר מציג את הבחירה החדשה - מחזירים אותו למה שנשמר באמת
+                        const sel = /** @type {HTMLSelectElement | null} */ (formElement.querySelector('select[name="status"]'));
+                        const id = /** @type {HTMLInputElement | null} */ (formElement.querySelector('input[name="id"]'))?.value;
+                        const saved = leads.find((l) => l.documentId === id);
+                        if (sel && saved) sel.value = saved.status;
                     }
                 };
             }
@@ -101,7 +107,9 @@
                 providers = /** @type {any[]} */ (result.data.providers);
                 formElement.reset();
             } else if (result.type === 'failure') {
-                error = String(result.data?.error ?? 'השמירה נכשלה');
+                error = String(result.data?.error ?? 'השמירה נכשלה, נסו שוב');
+            } else {
+                error = 'השמירה נכשלה - אין חיבור לשרת. נסו שוב.';
             }
         };
     };
@@ -167,7 +175,7 @@
         </div>
 
         {#if data.loadError}<div class="err">{data.loadError}</div>{/if}
-        {#if error}<div class="err">{error}</div>{/if}
+        {#if error}<div class="err sticky" role="alert">{error}</div>{/if}
 
         {#if admin && showAccess}
             <div class="card access">
@@ -180,14 +188,14 @@
                         <button class="link-x" title="הסרה">✕</button>
                     </form>
                 {/each}
-                <form method="POST" action="?/provider" use:enhance={onProvider} class="access-add">
-                    <input name="email" type="email" required placeholder="מייל הנציג" dir="ltr" />
-                    <input name="name" placeholder="שם (לא חובה)" />
+                <form method="POST" action="?/provider" use:enhance={onProvider} class="access-add" novalidate>
+                    <input name="email" type="email" required maxlength="120" placeholder="מייל הנציג" dir="ltr" autocapitalize="none" />
+                    <input name="name" maxlength="80" placeholder="שם (לא חובה)" />
                     <select name="campaign_slug" required>
                         <option value="">עסקה</option>
                         {#each data.campaigns as c}<option value={c.slug}>{c.title}</option>{/each}
                     </select>
-                    <input name="company" placeholder="חברה (ריק = כל החברות)" list="lead-companies" />
+                    <input name="company" maxlength="80" placeholder="חברה (ריק = כל החברות)" list="lead-companies" />
                     <datalist id="lead-companies">
                         {#each [...new Set(data.campaigns.flatMap((/** @type {any} */ c) => c.companies))] as co}<option value={co}></option>{/each}
                     </datalist>
@@ -272,7 +280,7 @@
                             {/if}
 
                             <div class="edit">
-                                <form method="POST" action="?/manage" use:enhance={onManage({ reset: true })} class="note-form">
+                                <form method="POST" action="?/manage" use:enhance={onManage({ reset: true })} class="note-form" novalidate>
                                     <input type="hidden" name="id" value={l.documentId} />
                                     <input name="note" required maxlength="1000" placeholder="הערה (מה סוכם בשיחה)" />
                                     <button class="btn">שמירה</button>
@@ -305,6 +313,8 @@
     .btn.ghost { background: transparent; border: 1px solid var(--border-color); }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .err { color: #fca5a5; font-size: 0.85rem; margin-bottom: 6px; }
+    /* הודעת כשל נשארת בראש המסך גם כשגללו עמוק ברשימה - שם נלחץ הכפתור שנכשל */
+    .err.sticky { position: sticky; top: 8px; z-index: 20; padding: 8px 10px; background: #3b1219; border: 1px solid rgba(248, 113, 113, 0.6); border-radius: 8px; }
     input, select { background: rgba(0, 0, 0, 0.25); color: #fff; border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 0.88rem; box-sizing: border-box; min-width: 0; }
     select option { color: #000; }
 

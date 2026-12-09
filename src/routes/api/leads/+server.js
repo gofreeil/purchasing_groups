@@ -2,7 +2,14 @@ import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { STRAPI_URL } from '$lib/auth.js';
 import { getCampaignList } from '$lib/campaigns.js';
-import { OFFER_SLUG, joinFormFor, normalizeMobile, validateJoin } from '$lib/joinForms.js';
+import {
+    OFFER_SLUG,
+    joinFormFor,
+    normalizeMobile,
+    validateJoin,
+    fitJoinValues,
+    joinFieldLabel,
+} from '$lib/joinForms.js';
 
 /**
  * קבלת ליד מטופס ההצטרפות (JoinForm.svelte) והעברתו ל-Strapi.
@@ -60,6 +67,13 @@ export async function POST({ request, url, locals, fetch, getClientAddress }) {
     // מלכודת בוטים: שדה נסתר שאדם לא ממלא, וטופס שמולא מהר מדי. עונים
     // "הצלחה" כדי שהבוט לא ילמד מה עצר אותו - שום דבר לא נשמר.
     if (String(body?.website ?? '') !== '' || Number(body?.elapsed) < 2500) {
+        // נרשם (בלי תוכן אישי), כדי שליד של אדם אמיתי שנעצר כאן לא ייעלם בלי עקבות
+        console.warn(
+            '[leads] bot trap:',
+            String(body?.website ?? '') !== '' ? 'honeypot-filled' : 'too-fast',
+            'elapsed=' + Number(body?.elapsed),
+            'slug=' + String(body?.slug ?? '').slice(0, 40),
+        );
         return json({ ok: true, ref: '' });
     }
 
@@ -81,10 +95,28 @@ export async function POST({ request, url, locals, fetch, getClientAddress }) {
 
     const form = joinFormFor(slug, variant);
     /** @type {Record<string, unknown>} */
-    const values = body?.values && typeof body.values === 'object' ? body.values : {};
+    const rawValues = body?.values && typeof body.values === 'object' ? body.values : {};
+    // שדה לא קריטי שלא נראה תקין (מייל שבור, מספר עם פסיקים, טקסט ארוך) לא מפיל
+    // את הפנייה: מתאימים אותו או משמיטים אותו, והפנייה נשמרת עם כל השאר
+    const { values, notes } = fitJoinValues(form, rawValues);
     const errors = validateJoin(form, values);
+
+    // מה נשלח - בלי תוכן אישי: מפתחות ואורכים בלבד. כך אפשר לשחזר כשל בלי לנחש
+    const summary = JSON.stringify({
+        slug,
+        variant,
+        lens: Object.fromEntries(Object.entries(rawValues).map(([k, v]) => [k, String(v ?? '').length])),
+        adjusted: notes.length,
+    });
+    if (notes.length) console.warn('[leads] fields adjusted:', notes.join(', '), summary);
+
     if (Object.keys(errors).length) {
-        return json({ ok: false, message: 'יש שדות שדורשים תיקון', errors }, { status: 400 });
+        console.warn('[leads] rejected by validation:', Object.keys(errors).join(','), summary);
+        const missing = Object.keys(errors).map((k) => joinFieldLabel(form, k));
+        return json(
+            { ok: false, message: `חסר למלא או לתקן: ${missing.join(', ')}`, errors },
+            { status: 400 },
+        );
     }
 
     /** @type {Record<string, unknown>} */
@@ -107,9 +139,11 @@ export async function POST({ request, url, locals, fetch, getClientAddress }) {
     // משתמש מחובר: הליד נקשר לחשבון שלו (Strapi מאמת את ה-JWT בעצמו)
     if (locals.jwt) headers['Authorization'] = `Bearer ${locals.jwt}`;
 
-    // שני ניסיונות: תקלה רגעית ברשת לא צריכה להגיע למשתמש
+    // שני ניסיונות: תקלה רגעית ברשת לא צריכה להגיע למשתמש. אחרי 5xx של המאגר
+    // מחכים רגע לפני הניסיון השני, כדי שלא ייפול על אותה תקלה בדיוק.
     let lastError = '';
     for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
         try {
             const res = await fetch(`${STRAPI_URL}/api/pg-leads/submit`, {
                 method: 'POST',
@@ -119,7 +153,7 @@ export async function POST({ request, url, locals, fetch, getClientAddress }) {
             });
             if (res.ok) {
                 const out = await res.json();
-                return json({ ok: true, ref: String(out?.ref ?? '') });
+                return json({ ok: true, ref: String(out?.ref ?? ''), notes });
             }
             const txt = await res.text().catch(() => '');
             let message = '';
@@ -128,15 +162,20 @@ export async function POST({ request, url, locals, fetch, getClientAddress }) {
             } catch {
                 /* גוף לא JSON */
             }
-            // 400/429 = הקלט או התקרה; ניסיון חוזר לא יעזור
-            if (res.status === 400 || res.status === 429) return fail(res.status, message || 'הטופס נדחה');
+            // 400/429 = הקלט או התקרה; ניסיון חוזר לא יעזור. נרשם מה נשלח, כדי
+            // שאפשר יהיה להבין אחר כך למה המאגר דחה.
+            if (res.status === 400 || res.status === 429) {
+                console.warn('[leads] strapi rejected:', res.status, message.slice(0, 160), summary);
+                return fail(res.status, message || 'הטופס נדחה');
+            }
             // JWT שפג לא אמור לחסום ליד - מנסים שוב בלי החשבון
             if (res.status === 401 && headers['Authorization']) delete headers['Authorization'];
             lastError = `${res.status} ${message}`;
+            if (res.status >= 500) console.warn('[leads] strapi 5xx, attempt', attempt + 1, lastError.slice(0, 160));
         } catch (err) {
             lastError = err instanceof Error ? err.message : String(err);
         }
     }
-    console.error('[leads] submit failed:', lastError);
+    console.error('[leads] submit failed:', lastError, summary);
     return fail(502, 'השרת לא זמין כרגע', true);
 }

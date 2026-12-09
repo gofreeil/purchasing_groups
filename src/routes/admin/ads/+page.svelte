@@ -1,5 +1,6 @@
 <script>
     import { enhance } from "$app/forms";
+    import { revealFlash } from "$lib/flashScroll.js";
     import { adPlans } from "$lib/adPlans.js";
     import { adImgFit, parseAdImageFit } from "$lib/adImageFit.js";
     import { AD_SLOT_COUNT, adSlotColor } from "$lib/adSlots.js";
@@ -10,6 +11,11 @@
 
     // מסך אישור פרסומות לאדמין - ממתינות / מאושרות / נדחות / אשפה.
     let { data, form } = $props();
+
+    // הודעת "נשמר"/"נכשל" מוצגת בראש הדף - גוללים אליה כדי שמי שלחץ יראה מה קרה
+    $effect(() => {
+        if (form?.error || form?.message) revealFlash();
+    });
 
     // "מחק" פותח חלון עם כרטיס הפרסומת שנמחקת - לראות בדיוק מה מוחקים
     /** @type {{ form: HTMLFormElement, ad: any } | null} */
@@ -197,10 +203,10 @@
         <div class="admin-alert error">שרת התוכן אינו זמין כרגע - נסו לרענן בעוד רגע.</div>
     {/if}
     {#if form?.message}
-        <div class="admin-alert ok">{form.message}</div>
+        <div class="admin-alert ok" data-flash>{form.message}</div>
     {/if}
     {#if form?.error}
-        <div class="admin-alert error">{form.error}</div>
+        <div class="admin-alert error" data-flash role="alert">{form.error}</div>
     {/if}
 
     <div class="tabs">

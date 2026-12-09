@@ -1,19 +1,32 @@
 <script>
     import { enhance } from '$app/forms';
     import { goto, invalidateAll } from '$app/navigation';
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
 
     let { data, form } = $props();
 
     const CATEGORIES = ['שאלה כללית', 'בעיה בעסקה / בשירות', 'תשלום וחיוב', 'הצטרפות / ביטול', 'אחר'];
+    /** @type {Record<string, string>} */
     const STATUS = { open: 'פתוחה', answered: 'נענתה', closed: 'סגורה' };
+    /** @type {Record<string, string>} */
     const ROLE_LABEL = { owner: 'הפונה', admin: 'הנהלה', provider: 'חברת שירות' };
 
     let creating = $state(false);
     let busy = $state(false);
+    let manageBusy = $state(false);
     let draft = $state('');
+    /** מה חסר / כשל רשת - מוצג ליד הכפתור (בועת ה-required לא מוצגת בדפדפן-פנים של וואטסאפ/טלגרם) */
+    let clientError = $state('');
     const thread = $derived(data.thread);
     const returnTo = '/support';
+
+    const NET_ERROR = 'אין חיבור לשרת. מה שכתבתם נשמר בטופס - נסו שוב בעוד רגע.';
+
+    /** גולל אל הודעת המשוב שליד הכפתור, כדי שמי שלחץ יראה מה קרה @param {string} id */
+    async function showFeedback(id) {
+        await tick();
+        document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
 
     // רענון שקט של השרשור הפתוח - כדי לראות תגובות חדשות בלי לרענן ידנית
     onMount(() => {
@@ -74,45 +87,103 @@
                         method="POST"
                         action="?/message"
                         class="reply"
-                        use:enhance={() => {
+                        novalidate
+                        use:enhance={({ cancel }) => {
+                            if (busy) {
+                                cancel();
+                                return;
+                            }
+                            clientError = '';
+                            if (!draft.trim()) {
+                                clientError = 'חסר למלא: ההודעה';
+                                showFeedback('support-feedback');
+                                cancel();
+                                return;
+                            }
                             busy = true;
-                            return async ({ update }) => {
-                                await update({ reset: true });
-                                draft = '';
-                                busy = false;
+                            return async ({ result, update }) => {
+                                try {
+                                    // ניתוק רשת: לא מרעננים ולא מוחקים - ההודעה נשארת בתיבה
+                                    if (result.type === 'error') {
+                                        clientError = NET_ERROR;
+                                        await showFeedback('support-feedback');
+                                        return;
+                                    }
+                                    const ok = result.type === 'success';
+                                    await update({ reset: ok });
+                                    if (ok) draft = '';
+                                    else await showFeedback('support-feedback');
+                                } finally {
+                                    busy = false;
+                                }
                             };
                         }}
                     >
                         <input type="hidden" name="id" value={thread.documentId} />
-                        <textarea name="text" rows="2" placeholder="כתבו הודעה…" bind:value={draft} required></textarea>
+                        <textarea name="text" rows="2" maxlength="3000" placeholder="כתבו הודעה…" bind:value={draft} required></textarea>
                         <button class="btn" disabled={busy}>{busy ? 'שולח…' : 'שלח'}</button>
                     </form>
                 {:else}
                     <div class="meta">הפנייה סגורה. אפשר לפתוח פנייה חדשה.</div>
                 {/if}
-                {#if form?.error}<div class="err">{form.error}</div>{/if}
+                {#if clientError || (form?.error && form?.scope !== 'manage' && !busy)}
+                    <div class="err" id="support-feedback" role="alert">{clientError || form?.error}</div>
+                {/if}
 
                 {#if data.admin}
-                    <form method="POST" action="?/manage" class="manage" use:enhance={() => async ({ update }) => update({ reset: false })}>
+                    <form
+                        method="POST"
+                        action="?/manage"
+                        class="manage"
+                        use:enhance={({ cancel }) => {
+                            if (manageBusy) {
+                                cancel();
+                                return;
+                            }
+                            manageBusy = true;
+                            return async ({ result, update }) => {
+                                try {
+                                    if (result.type === 'error') {
+                                        clientError = NET_ERROR;
+                                        await showFeedback('support-feedback');
+                                        return;
+                                    }
+                                    await update({ reset: false });
+                                    if (result.type === 'failure') await showFeedback('manage-feedback');
+                                } finally {
+                                    manageBusy = false;
+                                }
+                            };
+                        }}
+                    >
                         <input type="hidden" name="id" value={thread.documentId} />
                         <label>
                             חברות שירות עם גישה (מיילים רשומים באתר, מופרדים בפסיק)
                             <input name="providers" dir="ltr" value={(thread.provider_emails ?? []).join(', ')} placeholder="company@example.com" />
                         </label>
                         <div class="row">
-                            <button class="btn sm">שמור גישה</button>
+                            <button class="btn sm" disabled={manageBusy}>שמור גישה</button>
                             {#if thread.status === 'closed'}
-                                <button class="btn sm ghost" name="status" value="open">פתח מחדש</button>
+                                <button class="btn sm ghost" name="status" value="open" disabled={manageBusy}>פתח מחדש</button>
                             {:else}
-                                <button class="btn sm ghost" name="status" value="closed">סגור פנייה</button>
+                                <button class="btn sm ghost" name="status" value="closed" disabled={manageBusy}>סגור פנייה</button>
                             {/if}
                         </div>
+                        {#if form?.error && form?.scope === 'manage' && !manageBusy}
+                            <div class="err" id="manage-feedback" role="alert">{form.error}</div>
+                        {/if}
                     </form>
                 {/if}
             </div>
         {:else}
             <div class="bar">
-                <button class="btn" onclick={() => (creating = !creating)}>{creating ? 'ביטול' : '➕ פנייה חדשה'}</button>
+                <button
+                    class="btn"
+                    onclick={() => {
+                        creating = !creating;
+                        clientError = '';
+                    }}>{creating ? 'ביטול' : '➕ פנייה חדשה'}</button
+                >
             </div>
 
             {#if creating}
@@ -120,14 +191,41 @@
                     method="POST"
                     action="?/open"
                     class="card new"
-                    use:enhance={() => {
+                    novalidate
+                    use:enhance={({ formData, cancel }) => {
+                        if (busy) {
+                            cancel();
+                            return;
+                        }
+                        clientError = '';
+                        const missing = [];
+                        if (!String(formData.get('subject') ?? '').trim()) missing.push('נושא');
+                        if (!String(formData.get('text') ?? '').trim()) missing.push('תוכן הפנייה');
+                        if (missing.length) {
+                            clientError = `חסר למלא: ${missing.join(', ')}`;
+                            showFeedback('support-feedback');
+                            cancel();
+                            return;
+                        }
                         busy = true;
                         return async ({ result, update }) => {
-                            busy = false;
-                            if (result.type === 'success' && result.data?.opened) {
-                                creating = false;
-                                await goto(`/support?t=${result.data.opened}`, { invalidateAll: true });
-                            } else await update({ reset: false });
+                            try {
+                                // ניתוק רשת / שגיאה לא צפויה: הטופס נשאר כמו שהוא, עם הודעה
+                                if (result.type === 'error') {
+                                    clientError = NET_ERROR;
+                                    await showFeedback('support-feedback');
+                                    return;
+                                }
+                                if (result.type === 'success' && result.data?.opened) {
+                                    creating = false;
+                                    await goto(`/support?t=${result.data.opened}`, { invalidateAll: true });
+                                } else {
+                                    await update({ reset: false });
+                                    if (result.type === 'failure') await showFeedback('support-feedback');
+                                }
+                            } finally {
+                                busy = false;
+                            }
                         };
                     }}
                 >
@@ -139,7 +237,9 @@
                     <input name="phone" type="tel" dir="ltr" placeholder="טלפון לחזרה (לא חובה)" maxlength="30" />
                     <textarea name="text" rows="4" placeholder="פרטו את הפנייה…" maxlength="3000" required></textarea>
                     <button class="btn" disabled={busy}>{busy ? 'שולח…' : 'שלח פנייה'}</button>
-                    {#if form?.error}<div class="err">{form.error}</div>{/if}
+                    {#if clientError || (form?.error && !busy)}
+                        <div class="err" id="support-feedback" role="alert">{clientError || form?.error}</div>
+                    {/if}
                 </form>
             {/if}
 

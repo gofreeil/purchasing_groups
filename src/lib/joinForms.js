@@ -14,10 +14,13 @@
 // הקובץ נטען גם בדפדפן — אסור לייבא לכאן מודולי $lib/server.
 // ============================================================
 
+import { clip, fitEmail, fitNumber } from '$lib/fieldLimits.js';
+
 /**
  * @typedef {Object} JoinField
  * @property {string} key
  * @property {string} label
+ * @property {string} [short] שם קצר להודעה "חסר למלא: ..." כשהתווית ארוכה
  * @property {'text'|'tel'|'email'|'number'|'select'|'radio'|'textarea'|'date'|'check'} type
  * @property {boolean} [required]
  * @property {string[]} [options]
@@ -71,7 +74,7 @@ const FORMS = {
             { key: 'city', label: 'עיר ושכונה (למשלוח הסים)', type: 'text', required: true, core: 'city', autocomplete: 'address-level2', half: true },
             { key: 'address', label: 'רחוב, מספר בניין ודירה', type: 'text', required: true, core: 'address', autocomplete: 'street-address', half: true },
             { key: 'saving', label: 'כמה ייחסך לכם בחודש לכל קו? (₪)', type: 'number', half: true },
-            { key: 'renewal_ok', label: 'אני מאשר/ת להמשיך אחרי 11 חודשים במחיר זה, או במחיר זול יותר שהקבוצה תשיג', type: 'check', required: true },
+            { key: 'renewal_ok', label: 'אני מאשר/ת להמשיך אחרי 11 חודשים במחיר זה, או במחיר זול יותר שהקבוצה תשיג', short: 'אישור המשך אחרי 11 חודשים', type: 'check', required: true },
         ],
     },
     fuel: {
@@ -152,8 +155,83 @@ export function normalizeMobile(v) {
     return /^05\d{8}$/.test(d) ? d : null;
 }
 
+/** האורך המרבי של שדה טקסט / תיבת טקסט בטופס (תואם maxlength ב-JoinForm וליד ב-Strapi) */
+export const JOIN_TEXT_MAX = 160;
+export const JOIN_TEXTAREA_MAX = 500;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NUMBER_RE = /^\d{1,9}(\.\d{1,2})?$/;
+
 /**
- * אימות ערכי הטופס מול ההגדרה - אותו קוד בדפדפן ובשרת.
+ * מתאים את הערכים לצורה שהשרת והמאגר מקבלים - במקום לחסום. אותו קוד בדפדפן
+ * ובשרת. שדה שהמשתמש לא חייב למלא ולא נראה תקין (מייל שבור, מספר חסר
+ * משמעות) לא מפיל את הפנייה: הוא מושמט, והפנייה נשמרת עם כל השאר.
+ *
+ *   • טקסט: נחתך לאורך המותר.
+ *   • מייל: הכתובת נחלצת מטקסט מודבק ("דנה <dana@gmail.com>").
+ *   • נייד: מנורמל ל-05XXXXXXXX ("+972-50-123-4567").
+ *   • מספר: "800,000" / "₪ 1,500" / "12 ש"ח" ← "800000" / "1500" / "12".
+ * שדה חובה שלא ניתן להתאים נשאר כמו שהוא — validateJoin יסביר מה לתקן.
+ *
+ * @param {JoinForm} form
+ * @param {Record<string, unknown>} values
+ * @returns {{ values: Record<string, any>, notes: string[] }} notes: שדות שהותאמו או הושמטו, למשתמש וליומן
+ */
+export function fitJoinValues(form, values) {
+    /** @type {Record<string, any>} */
+    const out = { ...(values ?? {}) };
+    /** @type {string[]} */
+    const notes = [];
+    for (const f of form.fields) {
+        const raw = values?.[f.key];
+        if (f.type === 'check') {
+            out[f.key] = raw === true;
+            continue;
+        }
+        const max = f.type === 'textarea' ? JOIN_TEXTAREA_MAX : JOIN_TEXT_MAX;
+        const whole = String(raw ?? '').trim();
+        let v = clip(raw, max);
+        if (whole.length > max) notes.push(`${f.label} (נחתך)`);
+        /** שדה אופציונלי שלא ניתן לשמור — מושמט ומודיעים */
+        const drop = () => {
+            if (f.required) return;
+            notes.push(`${f.label} (לא נשמר - לא נראה תקין)`);
+            v = '';
+        };
+        if (v) {
+            if (f.type === 'email') {
+                const e = fitEmail(v);
+                if (e) v = e;
+                else drop();
+            } else if (f.type === 'tel') {
+                const m = normalizeMobile(v);
+                if (m) v = m;
+                else drop();
+            } else if (f.type === 'number') {
+                const n = fitNumber(v);
+                if (NUMBER_RE.test(n)) v = n;
+                else drop();
+            } else if (f.type === 'date') {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) drop();
+            } else if (f.options && !f.options.includes(v)) {
+                drop();
+            }
+        }
+        out[f.key] = v;
+    }
+    return { values: out, notes };
+}
+
+/** שם קצר לשדה לפי המפתח - להודעות "חסר למלא: ...". @param {JoinForm} form @param {string} key */
+export function joinFieldLabel(form, key) {
+    const f = form.fields.find((x) => x.key === key);
+    return f?.short ?? f?.label ?? key;
+}
+
+/**
+ * אימות ערכי הטופס מול ההגדרה - אותו קוד בדפדפן ובשרת. מריצים אותו אחרי
+ * fitJoinValues: מה שנשאר כאן הוא רק מה שחייב תיקון של המשתמש (שדה חובה
+ * חסר או לא תקין).
  * @param {JoinForm} form
  * @param {Record<string, unknown>} values
  * @returns {Record<string, string>} שגיאה לכל שדה שנכשל (ריק = תקין)
@@ -172,11 +250,11 @@ export function validateJoin(form, values) {
             if (f.required) errors[f.key] = 'שדה חובה';
             continue;
         }
-        if (v.length > (f.type === 'textarea' ? 500 : 160)) errors[f.key] = 'הטקסט ארוך מדי';
+        if (v.length > (f.type === 'textarea' ? JOIN_TEXTAREA_MAX : JOIN_TEXT_MAX)) errors[f.key] = 'הטקסט ארוך מדי';
         else if (f.core === 'full_name' && v.length < 2) errors[f.key] = 'נא למלא שם מלא';
-        else if (f.type === 'tel' && !normalizeMobile(v)) errors[f.key] = 'מספר נייד לא תקין';
-        else if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) errors[f.key] = 'כתובת מייל לא תקינה';
-        else if (f.type === 'number' && !/^\d{1,9}([.,]\d{1,2})?$/.test(v)) errors[f.key] = 'נא להזין מספר';
+        else if (f.type === 'tel' && !normalizeMobile(v)) errors[f.key] = 'מספר נייד לא תקין - כך נראה מספר תקין: 050-1234567';
+        else if (f.type === 'email' && !EMAIL_RE.test(v)) errors[f.key] = 'כתובת מייל לא תקינה - כך נראית כתובת תקינה: name@gmail.com';
+        else if (f.type === 'number' && !NUMBER_RE.test(v)) errors[f.key] = 'נא להזין מספר (למשל 1500)';
         else if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) errors[f.key] = 'תאריך לא תקין';
         else if (f.options && !f.options.includes(v)) errors[f.key] = 'נא לבחור מהרשימה';
     }

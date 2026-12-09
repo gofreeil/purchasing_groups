@@ -1,5 +1,5 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { browser } from "$app/environment";
     import { goto } from "$app/navigation";
     import { adImgFit, AD_ZOOM_MIN, AD_ZOOM_MAX } from "$lib/adImageFit.js";
@@ -559,6 +559,14 @@
 
     // הודעת דחייה ליד אזור ההעלאה שבו אין מקום לתמונה
     let uploadIssue = $state({ zone: /** @type {'' | 'main' | 'logo'} */ (""), msg: "" });
+    // הודעת ההעלאה מוצגת מתחת לאזור ההעלאה - אם היא יצאה מהמסך, גוללים אליה
+    $effect(() => {
+        if (uploadIssue.msg) {
+            tick().then(() =>
+                document.querySelector(".upload-issue")?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+            );
+        }
+    });
 
     /** המודעה כפי שתישלח בשליחה הסופית — הבסיס לכל מדידת משקל.
      * זהה במבנה ל-payload של submitAd בעורך דף הנחיתה; התקופה נמדדת
@@ -606,14 +614,32 @@
      */
     async function processImageFile(file, target) {
         if (!file) return;
-        if (!file.type.startsWith("image/")) {
-            alert(T.uploadImageFile);
+        // ההודעה מוצגת ליד אזור ההעלאה ולא ב-alert(): דפדפן-פנים של וואטסאפ/טלגרם
+        // מדלג עליו, ואז "העליתי קובץ ולא קרה כלום"
+        const zone = target === "mobile" ? "main" : target;
+        const isImage = file.type.startsWith("image/");
+        if (!isImage) {
+            uploadIssue = { zone, msg: T.uploadImageFile };
+            return;
+        }
+        // HEIC/HEIF (צילום מאייפון) לא מוצג בדפדפנים, וקובץ קטן ממנו לא עובר דחיסה בכלל
+        if (/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) {
+            uploadIssue = { zone, msg: T.uploadReadFail };
             return;
         }
         uploadIssue = { zone: "", msg: "" };
-        const res = target === "logo"
-            ? await compressLogoFile(file)
-            : await compressImageToFit(file, MAIN_IMAGE_MAX_BYTES);
+        /** @type {Awaited<ReturnType<typeof compressImageToFit>>} */
+        let res;
+        try {
+            res = target === "logo"
+                ? await compressLogoFile(file)
+                : await compressImageToFit(file, MAIN_IMAGE_MAX_BYTES);
+        } catch (err) {
+            // קובץ שהדפדפן לא מצליח לפענח (פגום / פורמט לא נתמך): הודעה ולא כישלון שקט
+            console.warn("image read failed:", file.type, file.size, err);
+            uploadIssue = { zone, msg: T.uploadReadFail };
+            return;
+        }
         const url = String(res.dataUrl);
 
         // בדיקת התקציב הכולל: התמונה נכנסת רק אם כל המודעה נשארת מתחת לתקרה

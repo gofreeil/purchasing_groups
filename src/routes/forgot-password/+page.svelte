@@ -1,11 +1,55 @@
 <script>
     import { enhance } from '$app/forms';
+    import { tick } from 'svelte';
     import RecoveryCard from '$lib/components/RecoveryCard.svelte';
+    import { fitEmail } from '$lib/fieldLimits.js';
+    import { invalidControls, describeInvalid, revealById } from '$lib/formFeedback.js';
 
     let { data, form } = $props();
 
     let email = $state(data.email || '');
     let loading = $state(false);
+    // משוב משלנו (בדיקה בדפדפן + תקלת רשת), בנוסף לשגיאות השרת ב-form.error:
+    // בדפדפני-פנים של וואטסאפ/טלגרם בועת ה-required לא מוצגת, והלחיצה נראית כלא עושה כלום
+    let clientError = $state('');
+
+    /**
+     * שליחה (גם הראשונה וגם "שלח שוב"): בדיקה משלנו, כפתור שלא נתקע, ותקלת רשת
+     * לא מוחקת את הטופס אלא מוצגת ליד הכפתור.
+     * @type {import('@sveltejs/kit').SubmitFunction}
+     */
+    const submitFn = ({ cancel, formElement }) => {
+        if (loading) return cancel();
+        clientError = '';
+        // מייל שהודבק עם שם/סוגריים נחלץ ולא נחסם (השרת עושה את אותו דבר)
+        const cleaned = fitEmail(email);
+        if (cleaned && cleaned !== email) email = cleaned;
+        const bad = invalidControls(formElement);
+        if (bad.length) {
+            clientError = `חסר למלא או לתקן: ${[...new Set(bad.map(describeInvalid))].join(', ')}`;
+            tick().then(() => revealById('forgot-feedback'));
+            bad[0].focus({ preventScroll: true });
+            return cancel();
+        }
+        loading = true;
+        return async ({ result, update }) => {
+            try {
+                if (result.type === 'error') {
+                    clientError = 'הבקשה לא הגיעה לשרת (בעיית תקשורת). בדקו את החיבור ונסו שוב — מה שהקלדתם נשמר.';
+                    await tick();
+                    revealById('forgot-feedback');
+                    return;
+                }
+                await update({ reset: false });
+                if (result.type === 'failure') {
+                    await tick();
+                    revealById('forgot-feedback');
+                }
+            } finally {
+                loading = false;
+            }
+        };
+    };
     // בפועל השרת מגביל לשליחה אחת ל-45 שניות לכתובת; מעט מעל כדי שהלחיצה החוזרת תמיד תשלח.
     const COOLDOWN = 50;
     let cooldown = $state(0);
@@ -65,25 +109,16 @@
             <li>הקלקה על הקישור במייל מחברת אותך מיד, בלי להתחבר שוב.</li>
         </ul>
 
-        <form
-            method="POST"
-            action="?/send"
-            class="resend"
-            use:enhance={() => {
-                loading = true;
-                return async ({ update }) => {
-                    await update({ reset: false });
-                    loading = false;
-                };
-            }}
-        >
+        <form method="POST" action="?/send" class="resend" novalidate use:enhance={submitFn}>
             <input type="hidden" name="email" value={sentTo} />
             <button type="submit" class="ghost" disabled={loading || cooldown > 0}>
                 {#if loading}שולח…{:else if cooldown > 0}שלח שוב בעוד {cooldown} שנ'{:else}לא הגיע? שלח שוב{/if}
             </button>
         </form>
 
-        {#if form?.error}<div class="form-error" role="alert">{form.error}</div>{/if}
+        {#if clientError || (form?.error && !loading)}
+            <div id="forgot-feedback" class="form-error" role="alert">{clientError || form?.error}</div>
+        {/if}
 
         <p class="alt">
             טעות בכתובת? <a href="/forgot-password?email={encodeURIComponent(sentTo)}" data-sveltekit-reload>תקן והקלד מחדש</a>
@@ -95,35 +130,33 @@
         title="שכחת סיסמה?"
         sub="לא נורא. הקלד את האימייל שלך ונשלח קישור לבחירת סיסמה חדשה — ותהיה מחובר מיד."
     >
-        <form
-            method="POST"
-            action="?/send"
-            class="rec-form"
-            use:enhance={() => {
-                loading = true;
-                return async ({ update }) => {
-                    await update({ reset: false });
-                    loading = false;
-                };
-            }}
-        >
+        <form method="POST" action="?/send" class="rec-form" novalidate use:enhance={submitFn}>
             <label>
                 <span>האימייל שלך</span>
+                <!-- type=text ולא email: type=email חוסם מייל שהודבק עם שם או סוגריים,
+                     ואנחנו מחלצים את הכתובת בעצמנו (גם בדפדפן וגם בשרת) -->
                 <!-- svelte-ignore a11y_autofocus -->
                 <input
-                    type="email"
+                    type="text"
                     name="email"
+                    data-label="האימייל שלך"
                     bind:value={email}
                     placeholder="name@example.com"
                     autocomplete="email"
                     inputmode="email"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    maxlength="254"
                     dir="ltr"
                     autofocus
                     required
                 />
             </label>
 
-            {#if form?.error}<div class="form-error" role="alert">{form.error}</div>{/if}
+            {#if clientError || (form?.error && !loading)}
+                <div id="forgot-feedback" class="form-error" role="alert">{clientError || form?.error}</div>
+            {/if}
 
             <button type="submit" class="primary" disabled={loading}>
                 {loading ? 'שולח…' : 'שלח לי קישור'}
@@ -183,7 +216,7 @@
         font-size: 0.9rem;
         color: rgba(255, 255, 255, 0.78);
     }
-    input[type='email'] {
+    input[type='text'] {
         padding: 0.8rem 0.95rem;
         background: rgba(0, 0, 0, 0.3);
         border: 1px solid rgba(255, 255, 255, 0.18);
@@ -193,10 +226,10 @@
         font-size: 1.02rem;
         text-align: left;
     }
-    input[type='email']::placeholder {
+    input[type='text']::placeholder {
         color: rgba(255, 255, 255, 0.3);
     }
-    input[type='email']:focus {
+    input[type='text']:focus {
         outline: none;
         border-color: #facc15;
         box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.18);

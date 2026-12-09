@@ -14,6 +14,7 @@
 import { env } from '$env/dynamic/private';
 import { CAMPAIGNS, getCampaign, getCampaignList } from '$lib/campaigns.js';
 import { EDITABLE_FIELDS, isEmptyValue } from '$lib/campaignFields.js';
+import { clip, STRING_MAX } from '$lib/fieldLimits.js';
 
 const STRAPI_URL = (env.STRAPI_URL || 'https://api.gofreeil.com').replace(/\/$/, '');
 const REQUEST_TIMEOUT_MS = 3000;
@@ -163,14 +164,19 @@ export async function saveCampaignOverride(slug, patch, { fetch: f = fetch, jwt 
 
     // ערך ריק נשמר כ-null: כך הדריסה נמחקת והשדה חוזר לקוד.
     /** @type {Record<string, any>} */
-    const data = { slug, title: patch.title || CAMPAIGNS[slug].title };
+    const data = { slug, title: clip(patch.title || CAMPAIGNS[slug].title, STRING_MAX) };
     /** @type {string[]} */
     const edited = [];
     // הרחבת הטיפוס מאפשרת גישה לפי מפתח דינמי (field.key) בלולאה למטה
     const base = /** @type {Record<string, any>} */ (CAMPAIGNS[slug]);
     for (const field of EDITABLE_FIELDS) {
         if (!(field.key in patch)) continue;
-        const value = patch[field.key];
+        let value = patch[field.key];
+        // עמודות string ב-Strapi מוגבלות ל-255 תווים: ערך ארוך מפיל את השמירה כולה
+        // ב-500 גנרי. כאן חותכים (גם כשהקורא לא עבר ב-parseFieldValue, כמו עורך האתר)
+        if (typeof value === 'string' && ['text', 'url', 'select'].includes(field.type)) {
+            value = clip(value, STRING_MAX);
+        }
         data[field.key] = isEmptyValue(value) ? null : value;
         // רק שדה שבאמת שונה מהקוד נרשם כדריסה. ערך זהה לקוד לא מוסיף
         // כלום, ולעומת זאת הוא היה מקפיא את הערך: תיקון עתידי בקוד לא
@@ -186,15 +192,28 @@ export async function saveCampaignOverride(slug, patch, { fetch: f = fetch, jwt 
         ? `${STRAPI_URL}/api/pg-campaigns/${existing.documentId}`
         : `${STRAPI_URL}/api/pg-campaigns`;
 
-    const res = await f(url, {
-        method: existing?.documentId ? 'PUT' : 'POST',
-        headers,
-        body: JSON.stringify({ data }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new Error(`Strapi ${res.status}: ${txt.slice(0, 200)}`);
+    // ניסיון שני אחרי 5xx של המאגר (השרת נכשל במפורש - לא נשמר כלום)
+    /** @type {Response | undefined} */
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 1200));
+        res = await f(url, {
+            method: existing?.documentId ? 'PUT' : 'POST',
+            headers,
+            body: JSON.stringify({ data }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (res.ok || res.status < 500) break;
+    }
+    if (!res || !res.ok) {
+        const txt = (await res?.text().catch(() => '')) ?? '';
+        // מה נשלח: שם עסקה ואורך כל שדה - בלי תוכן. ככה כשל שמירה (למשל עמודה שעברה
+        // את האורך המותר) אפשר לשחזר מהיומן, ולא רק לראות "500"
+        const lens = Object.fromEntries(
+            Object.entries(data).map(([k, v]) => [k, typeof v === 'string' ? v.length : v == null ? 0 : JSON.stringify(v).length]),
+        );
+        console.error('[campaigns] save failed:', res?.status, txt.slice(0, 200), JSON.stringify({ slug, lens }));
+        throw new Error(`Strapi ${res?.status}: ${txt.slice(0, 200)}`);
     }
     invalidateCampaignsCache();
     return res.json();

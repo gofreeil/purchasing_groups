@@ -18,6 +18,7 @@ import { lang } from '../i18n.js';
 const he = {
     pageTitle: 'בניית הפרסומת שלי | רכישות קבוצתיות יוצאים לחירות',
     uploadImageFile: 'נא להעלות קובץ תמונה',
+    uploadReadFail: 'לא הצלחנו לקרוא את התמונה - ייתכן שהפורמט לא נתמך (למשל HEIC). נסו תמונה אחרת, או שמרו אותה כ-JPG או PNG.',
     noRoom: 'אין מקום לתמונה הזו — המודעה כולה מוגבלת במשקל, וגם אחרי דחיסה היא חורגת. הסירו או החליפו תמונה אחרת (הכבדה ביותר: {img}) ונסו שוב.',
     resetConfirm: 'לאפס את הטיוטה ולהתחיל מחדש?',
 
@@ -255,6 +256,7 @@ const he = {
 const en = {
     pageTitle: 'Building my ad | Group Purchases - Yotzim LeHerut',
     uploadImageFile: 'Please upload an image file',
+    uploadReadFail: "We couldn't read this image - the format may not be supported (for example HEIC). Try another image, or save it as JPG or PNG.",
     noRoom: "There's no room for this image — the whole ad has a weight limit, and even after compression it's over. Remove or replace another image (the heaviest: {img}) and try again.",
     resetConfirm: 'Reset the draft and start over?',
 
@@ -478,6 +480,7 @@ const en = {
 const ru = {
     pageTitle: 'Создание моей рекламы | Групповые закупки - Йоцим ле-Херут',
     uploadImageFile: 'Пожалуйста, загрузите файл изображения',
+    uploadReadFail: 'Не удалось прочитать изображение - формат может не поддерживаться (например, HEIC). Попробуйте другое изображение или сохраните его как JPG или PNG.',
     noRoom: 'Для этого изображения нет места — у всей рекламы есть ограничение по весу, и даже после сжатия оно превышено. Удалите или замените другое изображение (самое тяжёлое: {img}) и попробуйте снова.',
     resetConfirm: 'Сбросить черновик и начать заново?',
 

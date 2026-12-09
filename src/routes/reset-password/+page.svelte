@@ -1,6 +1,8 @@
 <script>
     import { enhance } from '$app/forms';
+    import { tick } from 'svelte';
     import RecoveryCard from '$lib/components/RecoveryCard.svelte';
+    import { revealById } from '$lib/formFeedback.js';
 
     let { data, form } = $props();
 
@@ -8,6 +10,13 @@
     let confirm = $state('');
     let show = $state(false);
     let loading = $state(false);
+    // משוב משלנו ליד הכפתור: הכפתור כבר לא נעול עד שהכול תקין (לחיצה על כפתור
+    // אפור לא הסבירה כלום, ובדפדפני-פנים של וואטסאפ/טלגרם גם בועת ה-required נעלמת)
+    let clientError = $state('');
+    /** @type {HTMLInputElement | null} */
+    let passwordEl = $state(null);
+    /** @type {HTMLInputElement | null} */
+    let confirmEl = $state(null);
 
     // מד חוזק פשוט: אורך + גיוון. לא חוסם דבר (המינימום היחיד הוא 6 תווים) - רק מכוון לסיסמה טובה יותר.
     const strength = $derived.by(() => {
@@ -21,8 +30,50 @@
     });
     const LABELS = ['', 'חלשה', 'סבירה', 'טובה', 'חזקה'];
     const mismatch = $derived(confirm.length > 0 && password !== confirm);
-    const canSubmit = $derived(password.length >= 6 && password === confirm && !loading);
     const invalidLink = $derived(!data.code || !!form?.expired);
+
+    /** @type {import('@sveltejs/kit').SubmitFunction} */
+    const submitFn = ({ cancel }) => {
+        if (loading) return cancel();
+        clientError = '';
+        /** @type {HTMLInputElement | null} */
+        let focusEl = null;
+        if (password.length < 6) {
+            clientError = password
+                ? `הסיסמה קצרה מדי — צריך לפחות 6 תווים (הקלדתם ${password.length}).`
+                : 'חסר למלא: סיסמה חדשה (לפחות 6 תווים).';
+            focusEl = passwordEl;
+        } else if (password !== confirm) {
+            clientError = confirm
+                ? 'שתי הסיסמאות לא זהות — הקלידו את אותה סיסמה בשני השדות.'
+                : 'חסר למלא: הקלדה חוזרת של הסיסמה, לאימות.';
+            focusEl = confirmEl;
+        }
+        if (clientError) {
+            tick().then(() => revealById('reset-feedback'));
+            focusEl?.focus({ preventScroll: true });
+            return cancel();
+        }
+        loading = true;
+        return async ({ result, update }) => {
+            try {
+                // תקלת רשת / שרת שלא ענה: לא מרנדרים דף שגיאה (הוא מוחק את מה שהוקלד)
+                if (result.type === 'error') {
+                    clientError = 'הבקשה לא הגיעה לשרת (בעיית תקשורת). בדקו את החיבור ונסו שוב — הסיסמה שהקלדתם נשמרה בשדה.';
+                    await tick();
+                    revealById('reset-feedback');
+                    return;
+                }
+                await update({ reset: false });
+                if (result.type === 'failure') {
+                    await tick();
+                    revealById('reset-feedback');
+                }
+            } finally {
+                loading = false;
+            }
+        };
+    };
 </script>
 
 <svelte:head>
@@ -45,17 +96,7 @@
         title="בחירת סיסמה חדשה"
         sub="נשאר רק לבחור סיסמה — ומיד אחרי זה תהיה מחובר לאתר."
     >
-        <form
-            method="POST"
-            class="rec-form"
-            use:enhance={() => {
-                loading = true;
-                return async ({ update }) => {
-                    await update({ reset: false });
-                    loading = false;
-                };
-            }}
-        >
+        <form method="POST" class="rec-form" novalidate use:enhance={submitFn}>
             <input type="hidden" name="code" value={data.code} />
 
             <label>
@@ -65,6 +106,7 @@
                     <input
                         type={show ? 'text' : 'password'}
                         name="password"
+                        bind:this={passwordEl}
                         bind:value={password}
                         autocomplete="new-password"
                         minlength="6"
@@ -92,6 +134,7 @@
                 <input
                     type={show ? 'text' : 'password'}
                     name="confirm"
+                    bind:this={confirmEl}
                     bind:value={confirm}
                     autocomplete="new-password"
                     placeholder="אותה סיסמה"
@@ -100,9 +143,11 @@
             </label>
             {#if mismatch}<p class="hint-bad" role="alert">הסיסמאות עדיין לא זהות</p>{/if}
 
-            {#if form?.error}<div class="form-error" role="alert">{form.error}</div>{/if}
+            {#if clientError || (form?.error && !loading)}
+                <div id="reset-feedback" class="form-error" role="alert">{clientError || form?.error}</div>
+            {/if}
 
-            <button type="submit" class="primary" disabled={!canSubmit}>
+            <button type="submit" class="primary" disabled={loading}>
                 {loading ? 'שומר…' : 'שמור סיסמה והתחבר'}
             </button>
         </form>

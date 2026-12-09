@@ -66,26 +66,37 @@
     let adminBusy = $state({});
     /** @type {Record<string, string>} */
     let replyDraft = $state({});
+    /** הודעת כשל ליד כפתורי האדמין של התגובה (במקום alert, שדפדפן-פנים מדלג עליו) @type {Record<string, string>} */
+    let adminError = $state({});
 
     /**
      * @param {SatisfactionResponse | OptimisticResponse} r
      * @param {Record<string, unknown>} fields
+     * @returns {Promise<boolean>} האם השמירה הצליחה
      */
     async function adminUpdate(r, fields) {
-        if (!r.documentId) return;
-        adminBusy = { ...adminBusy, [r.documentId]: true };
+        if (!r.documentId) return false;
+        const id = r.documentId;
+        adminError = { ...adminError, [id]: '' };
+        adminBusy = { ...adminBusy, [id]: true };
         try {
-            const res = await fetch(`/api/admin/responses/${r.documentId}`, {
+            const res = await fetch(`/api/admin/responses/${id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(fields),
             });
-            if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+            if (!res.ok) {
+                const out = await res.json().catch(() => null);
+                adminError = { ...adminError, [id]: out?.message || `השמירה נכשלה (קוד ${res.status})` };
+                return false;
+            }
             await invalidateAll();
-        } catch (e) {
-            alert(`שגיאה: ${/** @type {Error} */ (e).message}`);
+            return true;
+        } catch {
+            adminError = { ...adminError, [id]: 'אין חיבור לשרת - השינוי לא נשמר' };
+            return false;
         } finally {
-            adminBusy = { ...adminBusy, [r.documentId]: false };
+            adminBusy = { ...adminBusy, [id]: false };
         }
     }
     /** @param {SatisfactionResponse | OptimisticResponse} r */
@@ -96,7 +107,9 @@
     const saveReply = (r) => {
         const key = String(r.documentId);
         const text = (replyDraft[key] ?? r.admin_reply ?? '').trim();
-        adminUpdate(r, { admin_reply: text || null }).then(() => {
+        // הטיוטה נמחקת רק כשהשמירה הצליחה - כשל לא מוחק את מה שהאדמין הקליד
+        adminUpdate(r, { admin_reply: text || null }).then((ok) => {
+            if (!ok) return;
             const { [key]: _, ...rest } = replyDraft;
             replyDraft = rest;
         });
@@ -911,6 +924,7 @@
                                 {:else}
                                     <button type="button" class="admin-btn" onclick={() => (replyDraft = { ...replyDraft, [rKey]: '' })} title="תגובת אדמין">↩️</button>
                                 {/if}
+                                {#if adminError[rKey]}<span class="admin-error" role="alert">{adminError[rKey]}</span>{/if}
                             </div>
                         {/if}
                     </div>
@@ -2597,6 +2611,11 @@
     .admin-btn.on {
         background: rgba(250, 204, 21, 0.18);
         border-color: rgba(250, 204, 21, 0.55);
+    }
+    .admin-error {
+        flex-basis: 100%;
+        color: #fca5a5;
+        font-size: 0.82rem;
     }
     .admin-btn:disabled {
         opacity: 0.5;

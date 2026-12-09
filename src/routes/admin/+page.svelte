@@ -1,5 +1,6 @@
 <script>
     import { enhance } from '$app/forms';
+    import { revealFlash } from '$lib/flashScroll.js';
     import { page } from '$app/stores';
     import {
         STATUS_HE,
@@ -12,6 +13,11 @@
     } from '$lib/memberships.js';
 
     let { data, form } = $props();
+
+    // הודעת "נשמר"/"נכשל" מוצגת בראש הדף - גוללים אליה כדי שמי שלחץ יראה מה קרה
+    $effect(() => {
+        if (form?.error || form?.message) revealFlash();
+    });
 
     // הלשונית הפעילה נגזרת מה-URL (?tab=members) ולא ממצב מקומי — סרגל
     // הניווט שב-admin/+layout.svelte מחליף לשוניות בעזרת הקישורים האלה,
@@ -142,8 +148,8 @@
         </div>
     {/if}
 
-    {#if form?.message}<div class="alert ok">{form.message}</div>{/if}
-    {#if form?.error}<div class="alert error">{form.error}</div>{/if}
+    {#if form?.message}<div class="alert ok" data-flash>{form.message}</div>{/if}
+    {#if form?.error}<div class="alert error" data-flash role="alert">{form.error}</div>{/if}
 
     <!-- ארבעת המספרים הגדולים — זהים בכל הלשוניות -->
     <div class="kpis">

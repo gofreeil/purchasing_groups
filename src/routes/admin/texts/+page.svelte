@@ -1,12 +1,14 @@
 <script>
     import { enhance } from '$app/forms';
     import { invalidateAll } from '$app/navigation';
+    import { revealFlash } from '$lib/flashScroll.js';
     import { TEXT_SECTIONS } from '$lib/siteTexts.js';
 
     let { data, form } = $props();
 
     let saving = $state(false);
     let query = $state('');
+    let netError = $state('');
 
     /** ערכי הטופס - מאותחלים מהשרת, ומתאפסים אליו אחרי שמירה */
     /** @type {Record<string, string>} */
@@ -38,12 +40,29 @@
 
     let editedCount = $derived(data.texts.filter((/** @type {any} */ t) => t.edited).length);
 
+    // הודעת "נשמר"/"נכשל" מוצגת בראש הדף - גוללים אליה כדי שמי שלחץ למטה יראה מה קרה
+    $effect(() => {
+        if (form?.error || form?.message) revealFlash();
+    });
+
     const submitSave = () => {
         saving = true;
-        return async (/** @type {any} */ { update }) => {
-            await update({ reset: false });
-            await invalidateAll();
-            saving = false;
+        netError = '';
+        return async (/** @type {any} */ { result, update }) => {
+            try {
+                // ניתוק רשת: לא עוברים לדף שגיאה ולא מאבדים את העריכות שבטופס
+                if (result.type === 'error') {
+                    netError = 'אין חיבור לשרת - השינויים לא נשמרו, אבל מה שערכתם עדיין בטופס. נסו שוב בעוד רגע.';
+                    await revealFlash();
+                    return;
+                }
+                await update({ reset: false });
+                // רענון הנתונים רק אחרי שמירה שהצליחה: אחרי כשל הוא היה מחזיר את הטופס
+                // לערכים שבשרת ומוחק את מה שהוקלד
+                if (result.type === 'success') await invalidateAll();
+            } finally {
+                saving = false;
+            }
         };
     };
 </script>
@@ -69,8 +88,9 @@
     המקורי לוחצים ↺ ליד השדה (או מרוקנים אותו) ושומרים. כיתובי העסקאות עצמן נערכים בלשונית "עסקאות".
 </p>
 
-{#if form?.message}<div class="alert ok">{form.message}</div>{/if}
-{#if form?.error}<div class="alert error">{form.error}</div>{/if}
+{#if form?.message}<div class="alert ok" data-flash>{form.message}</div>{/if}
+{#if form?.error}<div class="alert error" data-flash role="alert">{form.error}</div>{/if}
+{#if netError}<div class="alert error" data-flash role="alert">{netError}</div>{/if}
 
 <form method="POST" action="?/save" use:enhance={submitSave}>
     <section class="group">

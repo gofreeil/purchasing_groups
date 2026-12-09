@@ -1,6 +1,7 @@
 <script>
     import { page } from '$app/stores';
     import { enhance } from '$app/forms';
+    import { revealFlash } from '$lib/flashScroll.js';
     import { adminTiles } from '$lib/adminNav.js';
     import {
         STATUS_HE,
@@ -17,6 +18,11 @@
     import AdPreviewLayer from '$lib/components/AdPreviewLayer.svelte';
 
     let { data, form } = $props();
+
+    // הודעת "נשמר"/"נכשל" מוצגת בראש הדף - גוללים אליה כדי שמי שלחץ יראה מה קרה
+    $effect(() => {
+        if (form?.error || form?.message) revealFlash();
+    });
 
     // שם תצוגה ידידותי — אותה לוגיקה כמו בהדר: לעולם לא מזהה אוטומטי
     // מסוג "google_1164663...".
@@ -242,9 +248,9 @@
                 {#if adsFlash}
                     <p class="ads-flash {adsFlash.ok ? 'ok' : 'danger'}">{adsFlash.text}</p>
                 {:else if form?.message}
-                    <p class="ads-flash ok">{form.message}</p>
+                    <p class="ads-flash ok" data-flash>{form.message}</p>
                 {:else if form?.error}
-                    <p class="ads-flash danger">{form.error}</p>
+                    <p class="ads-flash danger" data-flash role="alert">{form.error}</p>
                 {/if}
                 {#if schedule?.rows.length}
                     <!-- אותן שורות כמו בטבלת התזמון של הגמ"ח (ושל /admin/ads):

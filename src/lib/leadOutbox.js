@@ -45,7 +45,7 @@ export function newClientKey() {
 /**
  * שליחת טופס אחד.
  * @param {LeadPayload} payload
- * @returns {Promise<{ ok: boolean, ref?: string, message?: string, errors?: Record<string, string>, retry?: boolean }>}
+ * @returns {Promise<{ ok: boolean, ref?: string, message?: string, notes?: string[], errors?: Record<string, string>, retry?: boolean }>}
  */
 export async function sendLead(payload) {
     try {
@@ -56,7 +56,13 @@ export async function sendLead(payload) {
         });
         const out = await res.json().catch(() => null);
         if (out && typeof out.ok === 'boolean') return out;
-        return { ok: false, retry: res.status >= 500, message: 'השליחה נכשלה' };
+        // תשובה שאינה מהשרת שלנו (שער, תקלת תשתית): בלי גוף JSON. 5xx נשמר לשליחה
+        // חוזרת; כל השאר מוצג למשתמש עם הקוד, שיהיה אפשר לדווח עליו.
+        return {
+            ok: false,
+            retry: res.status >= 500,
+            message: `השליחה נכשלה (קוד ${res.status}). נסו שוב בעוד רגע.`,
+        };
     } catch {
         // אין רשת
         return { ok: false, retry: true, message: 'אין חיבור לרשת' };

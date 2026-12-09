@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { requestPasswordReset, RecoveryError } from '$lib/server/recovery.js';
+import { fitEmail } from '$lib/fieldLimits.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -12,9 +13,15 @@ export function load({ url }) {
 export const actions = {
     send: async ({ request, url, fetch }) => {
         const form = await request.formData();
-        const email = String(form.get('email') || '').trim();
+        const typed = String(form.get('email') || '').trim();
+        // מייל שהודבק עם שם/סוגריים/נקודה ("דנה <dana@gmail.com>") נחלץ ולא נחסם
+        const email = fitEmail(typed, 254) || typed;
+        if (!typed) return fail(400, { error: 'חסר למלא: האימייל שלך.', email });
         if (!EMAIL_RE.test(email)) {
-            return fail(400, { error: 'כתובת האימייל לא נראית תקינה. בדוק שהקלדת אותה נכון.', email });
+            return fail(400, {
+                error: 'כתובת האימייל לא נראית תקינה. כך נראית כתובת תקינה: name@gmail.com — בדקו שהקלדתם אותה נכון.',
+                email,
+            });
         }
         try {
             await requestPasswordReset(email, url.origin, fetch);

@@ -2,6 +2,9 @@
     import FirstTimeTip from '$lib/components/FirstTimeTip.svelte';
     import PasswordInput from '$lib/components/PasswordInput.svelte';
     import { page } from '$app/stores';
+    import { enhance } from '$app/forms';
+    import { tick } from 'svelte';
+    import { invalidControls, describeInvalid, revealById } from '$lib/formFeedback.js';
     let { data, form } = $props();
 
     const returnTo = $derived($page.url.searchParams.get('returnTo') || '/');
@@ -37,6 +40,20 @@
             ? `/forgot-password?email=${encodeURIComponent(identifier.trim())}`
             : '/forgot-password',
     );
+
+    // ── שליחה: בדיקה משלנו ומשוב ליד הכפתור ──
+    // בדפדפני-פנים של וואטסאפ/טלגרם בועת ה-required לא מוצגת, והלחיצה נראית
+    // כאילו לא עשתה כלום. לכן הטופס novalidate, ומה שחסר נכתב ליד הכפתור.
+    /** @type {HTMLFormElement | null} */
+    let formEl = $state(null);
+    let submitting = $state(false);
+    /** @type {string[]} */
+    let missing = $state([]);
+    let netError = $state('');
+    async function showFeedback() {
+        await tick();
+        revealById('login-feedback');
+    }
 </script>
 
 <svelte:head><title>התחברות | רכישות קבוצתיות</title></svelte:head>
@@ -152,15 +169,63 @@
 
     <div class="divider"><span>או</span></div>
 
-    <form class="local-form" method="POST" action="?/local" autocomplete="on">
+    <form
+        class="local-form"
+        method="POST"
+        action="?/local"
+        autocomplete="on"
+        novalidate
+        bind:this={formEl}
+        use:enhance={({ cancel }) => {
+            // לחיצה חוזרת / Enter בזמן שהשליחה בדרך — לא שולחים שוב
+            if (submitting) return cancel();
+            const bad = invalidControls(formEl);
+            if (bad.length) {
+                missing = [...new Set(bad.map(describeInvalid))];
+                netError = '';
+                showFeedback();
+                bad[0].focus({ preventScroll: true });
+                return cancel();
+            }
+            missing = [];
+            netError = '';
+            submitting = true;
+            return async ({ result, update }) => {
+                try {
+                    // תקלת רשת / שרת שלא ענה: לא מרנדרים דף שגיאה (הוא מוחק את מה
+                    // שהוקלד) — הודעה ליד הכפתור והטופס נשאר מלא.
+                    if (result.type === 'error') {
+                        netError =
+                            'ההתחברות לא הגיעה לשרת (בעיית תקשורת). מה שהקלדתם נשמר — בדקו את החיבור ונסו שוב.';
+                        await showFeedback();
+                        return;
+                    }
+                    // הצלחה: ניווט מלא, כמו שליחת טופס רגילה — כך גם מנהלי הסיסמאות
+                    // בדפדפן מציעים לשמור את הסיסמה, והעוגייה המשותפת נקלטת בכל הדף
+                    if (result.type === 'redirect') {
+                        window.location.href = result.location;
+                        return;
+                    }
+                    await update({ reset: false });
+                    if (result.type === 'failure') await showFeedback();
+                } finally {
+                    submitting = false;
+                }
+            };
+        }}
+    >
         <input type="hidden" name="returnTo" value={returnTo} />
         <label>
             <span>אימייל או שם משתמש</span>
             <input
                 type="text"
                 name="identifier"
+                data-label="אימייל או שם משתמש"
                 bind:value={identifier}
                 autocomplete="username"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
                 required
             />
         </label>
@@ -172,12 +237,22 @@
             </span>
             <PasswordInput
                 name="password"
+                data-label="סיסמה"
                 autocomplete="current-password"
                 required
             />
         </label>
-        {#if form?.error}
-            <div class="form-error" role="alert">
+        <!-- משוב ליד הכפתור: הודעה בראש הדף או מחוץ למסך גרמה ל"לחצתי ולא קרה כלום" -->
+        {#if missing.length || netError}
+            <div id="login-feedback" class="form-error" role="alert">
+                {#if missing.length}
+                    <strong>חסר למלא או לתקן:</strong> {missing.join(', ')}
+                {:else}
+                    {netError}
+                {/if}
+            </div>
+        {:else if form?.error && !submitting}
+            <div id="login-feedback" class="form-error" role="alert">
                 {form.error}
                 {#if form.badCredentials}
                     <ul class="recover-hints">
@@ -193,7 +268,9 @@
                 {/if}
             </div>
         {/if}
-        <button type="submit" class="local-submit">התחבר</button>
+        <button type="submit" class="local-submit" disabled={submitting}>
+            {submitting ? 'מתחבר…' : 'התחבר'}
+        </button>
     </form>
 
     <p class="signup-hint">
@@ -427,6 +504,7 @@
         font-family: inherit;
     }
     .local-submit:hover { background: #fde047; }
+    .local-submit:disabled { opacity: 0.6; cursor: wait; }
     .signup-hint {
         margin-top: 1.4rem;
         color: rgba(255, 255, 255, 0.55);

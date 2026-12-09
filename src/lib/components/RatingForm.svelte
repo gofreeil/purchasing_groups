@@ -1,4 +1,5 @@
 <script>
+    import { tick } from "svelte";
     import { fade } from "svelte/transition";
     import { invalidateAll } from "$app/navigation";
 
@@ -25,6 +26,9 @@
     let userCity = $state("");
     let submitted = $state(false);
     let submitError = $state("");
+    let sending = $state(false);
+    /** @type {HTMLElement | undefined} */
+    let errorEl = $state();
     let mustPickCompanyShake = $state(false);
     let showRegisterPrompt = $state(false); // מופיע רק כשאורח לוחץ על דירוג/שליחה
 
@@ -56,13 +60,35 @@
         rating = n;
     }
 
+    /**
+     * הודעה ליד כפתור השליחה + גלילה אליה. הכפתור לא נעול כשחסר משהו: לחיצה
+     * עליו אומרת מה חסר (בדפדפן-פנים של וואטסאפ/טלגרם כפתור כבוי נראה כמו "לחצתי ולא קרה כלום").
+     * @param {string} msg
+     */
+    async function showError(msg) {
+        submitError = msg;
+        await tick();
+        errorEl?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+
     async function handleSubmit() {
+        if (sending) return;
         if (!loggedIn) {
             showRegisterPrompt = true;
             return;
         }
-        if (rating === 0) return;
+        if (companies && !selectedCompany) {
+            mustPickCompanyShake = true;
+            setTimeout(() => (mustPickCompanyShake = false), 600);
+            await showError("סמנו קודם את החברה שנותנת לכם שירות, ואז דרגו בכוכבים");
+            return;
+        }
+        if (rating === 0) {
+            await showError("בחרו דירוג בכוכבים (1 עד 5) לפני השליחה");
+            return;
+        }
         submitError = "";
+        sending = true;
         try {
             const res = await fetch("/api/satisfaction", {
                 method: "POST",
@@ -76,16 +102,26 @@
                     user_city: userCity,
                 }),
             });
+            const out = await res.json().catch(() => null);
             if (res.status === 401) {
-                submitError = "נדרשת הרשמה כדי לדרג ולהגיב";
+                showRegisterPrompt = true;
+                await showError(out?.message || "נדרשת הרשמה כדי לדרג ולהגיב");
                 return;
             }
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok || out?.success === false) {
+                // הטקסט שהוקלד נשאר בטופס; ההודעה אומרת מה קרה ומה לעשות
+                await showError(
+                    out?.message || `השליחה נכשלה (קוד ${res.status}). מה שכתבתם נשמר בטופס - נסו שוב בעוד רגע.`,
+                );
+                return;
+            }
             submitted = true;
             invalidateAll();
         } catch (err) {
             console.error("submit failed:", err);
-            submitError = "השליחה נכשלה - נסה שוב בעוד מספר רגעים";
+            await showError("אין חיבור לשרת. הדירוג והטקסט שכתבתם נשמרו בטופס - נסו שוב בעוד רגע.");
+        } finally {
+            sending = false;
         }
     }
 </script>
@@ -171,27 +207,30 @@
                     id="rate-comments"
                     class="comments-input"
                     bind:value={comments}
+                    maxlength="2000"
                     placeholder={`שירות החברה, מהירות הגלישה,
 כמה כסף אני חוסך בחודש, כמה בשנה
 וכו'`}
                     rows="3"
                 ></textarea>
                 <div class="submit-stack">
-                    <input type="text" class="text-input" bind:value={userName} placeholder="שם" aria-label="שם" />
-                    <input type="text" class="text-input" bind:value={userCity} placeholder="עיר" aria-label="עיר" />
+                    <input type="text" class="text-input" bind:value={userName} maxlength="80" placeholder="שם" aria-label="שם" />
+                    <input type="text" class="text-input" bind:value={userCity} maxlength="80" placeholder="עיר" aria-label="עיר" />
                     <button
+                        type="button"
                         class="primary-btn submit-btn"
+                        class:not-ready={rating === 0 || !canRate}
                         onclick={handleSubmit}
-                        disabled={rating === 0 || !canRate}
+                        disabled={sending}
                     >
-                        שלח דירוג ותגובה
+                        {sending ? "שולח…" : "שלח דירוג ותגובה"}
                     </button>
                 </div>
             </div>
         </div>
 
         {#if submitError}
-            <div class="submit-error" role="alert">{submitError}</div>
+            <div class="submit-error" role="alert" bind:this={errorEl}>{submitError}</div>
         {/if}
     </div>
 {/if}
@@ -477,8 +516,12 @@
         white-space: nowrap;
     }
     .submit-btn:disabled {
-        cursor: not-allowed;
-        opacity: 0.92;
+        cursor: wait;
+        opacity: 0.7;
+    }
+    /* עוד לא דורג: הכפתור נראה עמום אבל לחיצה עליו מסבירה מה חסר */
+    .submit-btn.not-ready {
+        opacity: 0.75;
     }
 
     .submit-error {

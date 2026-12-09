@@ -89,15 +89,16 @@ export async function strapiGet(path, params = {}, { fetch: f = fetch, timeoutMs
 /**
  * @param {string} path
  * @param {unknown} data
- * @param {{ fetch?: typeof fetch }} [opts]
+ * @param {{ fetch?: typeof fetch, timeoutMs?: number }} [opts] timeoutMs - לכתיבות גדולות
+ *   (פרסומת עם תמונות base64): 3 שניות חותכות את ההעלאה באמצע והמשתמש מקבל שגיאה.
  */
-export async function strapiPost(path, data, { fetch: f = fetch } = {}) {
+export async function strapiPost(path, data, { fetch: f = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
     const url = `${STRAPI_URL}/api/${path}`;
     const res = await f(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw await strapiError('POST', path, res);
     return res.json();

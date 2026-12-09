@@ -1,4 +1,5 @@
 <script>
+    import { tick } from "svelte";
     import RatingForm from "$lib/components/RatingForm.svelte";
     import ShareResponseButton from "$lib/components/ShareResponseButton.svelte";
     import { invalidateAll } from "$app/navigation";
@@ -51,6 +52,29 @@
     let replyDraft = $state({});
     /** @type {Record<string, boolean>} */
     let replyBusy = $state({});
+    // הודעות כשל ליד הכפתור שלחצו עליו - במקום alert(), שדפדפן-פנים של
+    // וואטסאפ/טלגרם מדלג עליו, ואז "לחצתי ולא קרה כלום"
+    /** @type {Record<string, string>} */
+    let likeError = $state({});
+    /** @type {Record<string, string>} */
+    let replyError = $state({});
+    /** @type {Record<string, string>} */
+    let deleteError = $state({});
+
+    /**
+     * הודעה מגוף תשובת השרת שלנו ({message}) - או ברירת מחדל.
+     * @param {Response} res @param {string} fallback
+     */
+    async function apiMessage(res, fallback) {
+        const out = await res.json().catch(() => null);
+        return out?.message || `${fallback} (קוד ${res.status})`;
+    }
+
+    /** מגלל אל הודעת השגיאה רק אם היא מחוץ למסך @param {string} id */
+    async function revealError(id) {
+        await tick();
+        document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
 
     /** @param {import('$lib/strapi.js').SatisfactionResponse} r */
     function likeState(r) {
@@ -72,20 +96,28 @@
     /** @param {import('$lib/strapi.js').SatisfactionResponse} r */
     async function toggleLike(r) {
         if (!loggedIn) { showLoginPrompt = true; return; }
-        if (!r.documentId || likeBusy[r.documentId]) return;
+        const id = r.documentId;
+        if (!id || likeBusy[id]) return;
         const cur = likeState(r);
-        likeOverride = { ...likeOverride, [r.documentId]: { likes: cur.likes + (cur.liked ? -1 : 1), liked: !cur.liked } };
-        likeBusy = { ...likeBusy, [r.documentId]: true };
+        likeError = { ...likeError, [id]: '' };
+        likeOverride = { ...likeOverride, [id]: { likes: cur.likes + (cur.liked ? -1 : 1), liked: !cur.liked } };
+        likeBusy = { ...likeBusy, [id]: true };
         try {
-            const res = await fetch(`/api/responses/${r.documentId}/like`, { method: 'POST' });
-            if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+            const res = await fetch(`/api/responses/${id}/like`, { method: 'POST' });
+            if (!res.ok) {
+                likeOverride = { ...likeOverride, [id]: cur };
+                likeError = { ...likeError, [id]: await apiMessage(res, 'שמירת הלייק נכשלה, נסו שוב') };
+                await revealError(`like-err-${id}`);
+                return;
+            }
             const out = await res.json();
-            likeOverride = { ...likeOverride, [r.documentId]: { likes: out.likes, liked: out.liked } };
-        } catch (e) {
-            likeOverride = { ...likeOverride, [r.documentId]: cur };
-            alert('שמירת הלייק נכשלה, נסה שוב');
+            likeOverride = { ...likeOverride, [id]: { likes: out.likes, liked: out.liked } };
+        } catch {
+            likeOverride = { ...likeOverride, [id]: cur };
+            likeError = { ...likeError, [id]: 'אין חיבור לשרת - הלייק לא נשמר, נסו שוב' };
+            await revealError(`like-err-${id}`);
         } finally {
-            likeBusy = { ...likeBusy, [r.documentId]: false };
+            likeBusy = { ...likeBusy, [id]: false };
         }
     }
 
@@ -98,38 +130,59 @@
     /** @param {import('$lib/strapi.js').SatisfactionResponse} r */
     async function submitReply(r) {
         if (!loggedIn) { showLoginPrompt = true; return; }
-        const text = (replyDraft[r.documentId] ?? '').trim();
-        if (!text || replyBusy[r.documentId]) return;
-        replyBusy = { ...replyBusy, [r.documentId]: true };
+        const id = r.documentId;
+        if (replyBusy[id]) return;
+        const text = (replyDraft[id] ?? '').trim();
+        if (!text) {
+            // הכפתור לא כבוי כשהתיבה ריקה: לחיצה עליו אומרת מה חסר
+            replyError = { ...replyError, [id]: 'כתבו טקסט לתגובה לפני השליחה' };
+            await revealError(`reply-err-${id}`);
+            return;
+        }
+        replyError = { ...replyError, [id]: '' };
+        replyBusy = { ...replyBusy, [id]: true };
         try {
-            const res = await fetch(`/api/responses/${r.documentId}/reply`, {
+            const res = await fetch(`/api/responses/${id}/reply`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ text, user_name: myName }),
             });
-            if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+            if (!res.ok) {
+                // הטקסט נשאר בתיבה - לא נמחק על כשל
+                replyError = { ...replyError, [id]: await apiMessage(res, 'שליחת התגובה נכשלה, נסו שוב') };
+                await revealError(`reply-err-${id}`);
+                return;
+            }
             const out = await res.json();
-            repliesOverride = { ...repliesOverride, [r.documentId]: out.replies };
-            replyDraft = { ...replyDraft, [r.documentId]: '' };
-            replyOpen = { ...replyOpen, [r.documentId]: false };
-        } catch (e) {
-            alert('שליחת התגובה נכשלה, נסה שוב');
+            repliesOverride = { ...repliesOverride, [id]: out.replies };
+            replyDraft = { ...replyDraft, [id]: '' };
+            replyOpen = { ...replyOpen, [id]: false };
+        } catch {
+            replyError = { ...replyError, [id]: 'אין חיבור לשרת. מה שכתבתם נשאר בתיבה - נסו שוב בעוד רגע.' };
+            await revealError(`reply-err-${id}`);
         } finally {
-            replyBusy = { ...replyBusy, [r.documentId]: false };
+            replyBusy = { ...replyBusy, [id]: false };
         }
     }
 
     /** @param {import('$lib/strapi.js').SatisfactionResponse} r */
     async function deleteResponse(r) {
-        if (!r.documentId) return;
+        const id = r.documentId;
+        if (!id) return;
         if (!confirm('למחוק את התגובה הזו לצמיתות?')) return;
-        deletingId = r.documentId;
+        deleteError = { ...deleteError, [id]: '' };
+        deletingId = id;
         try {
-            const res = await fetch(`/api/admin/responses/${r.documentId}`, { method: 'DELETE' });
-            if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+            const res = await fetch(`/api/admin/responses/${id}`, { method: 'DELETE' });
+            if (!res.ok) {
+                deleteError = { ...deleteError, [id]: await apiMessage(res, 'המחיקה נכשלה') };
+                await revealError(`delete-err-${id}`);
+                return;
+            }
             await invalidateAll();
-        } catch (e) {
-            alert(`שגיאה במחיקה: ${/** @type {Error} */ (e).message}`);
+        } catch {
+            deleteError = { ...deleteError, [id]: 'אין חיבור לשרת - התגובה לא נמחקה' };
+            await revealError(`delete-err-${id}`);
         } finally {
             deletingId = null;
         }
@@ -250,6 +303,9 @@
                             highlights={shareHighlights}
                         />
                     </div>
+                    {#if likeError[r.documentId]}
+                        <div class="item-error" id={`like-err-${r.documentId}`} role="alert">{likeError[r.documentId]}</div>
+                    {/if}
 
                     {#if reps.length > 0}
                         <div class="replies-list">
@@ -270,6 +326,7 @@
                             <textarea
                                 class="reply-input"
                                 rows="2"
+                                maxlength="2000"
                                 placeholder="כתוב תגובה…"
                                 value={replyDraft[r.documentId] ?? ''}
                                 oninput={(e) => (replyDraft = { ...replyDraft, [r.documentId]: e.currentTarget.value })}
@@ -279,11 +336,14 @@
                                     type="button"
                                     class="reply-send-btn"
                                     onclick={() => submitReply(r)}
-                                    disabled={replyBusy[r.documentId] || !((replyDraft[r.documentId] ?? '').trim())}
+                                    disabled={replyBusy[r.documentId]}
                                 >
                                     {replyBusy[r.documentId] ? 'שולח…' : 'שלח תגובה'}
                                 </button>
                             </div>
+                            {#if replyError[r.documentId]}
+                                <div class="item-error" id={`reply-err-${r.documentId}`} role="alert">{replyError[r.documentId]}</div>
+                            {/if}
                         </div>
                     {/if}
 
@@ -298,6 +358,9 @@
                             >
                                 🗑️ {deletingId === r.documentId ? 'מוחק…' : 'מחק'}
                             </button>
+                            {#if deleteError[r.documentId]}
+                                <span class="item-error" id={`delete-err-${r.documentId}`} role="alert">{deleteError[r.documentId]}</span>
+                            {/if}
                         </div>
                     {/if}
                 </div>
@@ -678,7 +741,19 @@
         transform: translateY(-2px);
         box-shadow: 0 6px 16px rgba(250, 204, 21, 0.3);
     }
-    .reply-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .reply-send-btn:disabled { opacity: 0.55; cursor: wait; }
+    /* כשל בלייק / תגובה / מחיקה - ליד הכפתור שלחצו עליו */
+    .item-error {
+        margin-top: 0.5rem;
+        padding: 0.4rem 0.7rem;
+        background: rgba(220, 38, 38, 0.12);
+        border: 1px solid rgba(248, 113, 113, 0.5);
+        border-radius: 8px;
+        color: #fecaca;
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+    .admin-controls .item-error { margin: 0 0.6rem; }
 
     /* ── הודעת הרשמה לאורח ── */
     .register-prompt {

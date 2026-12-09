@@ -130,6 +130,16 @@ export async function POST(event) {
         await saveSiteContent({ texts, members, replace }, opts);
     } catch (err) {
         const msg = err instanceof Error ? err.message : '';
+        // נרשם מה ניסינו לשמור (מספרים ושמות עסקאות, בלי תוכן) - לא בולעים כשל בשקט
+        console.error(
+            '[site-edit] save failed:',
+            msg.slice(0, 200),
+            JSON.stringify({
+                texts: Object.keys(texts).length,
+                replace: Object.keys(replace).length,
+                campaigns: [...new Set([...campaignPatches.keys(), ...tableEdits.keys()])],
+            }),
+        );
         return json({ error: `השמירה נכשלה: ${msg.slice(0, 160)}` }, { status: 502 });
     }
     return json({ ok: true });
