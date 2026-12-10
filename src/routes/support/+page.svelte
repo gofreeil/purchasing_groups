@@ -18,6 +18,10 @@
     /** מה חסר / כשל רשת - מוצג ליד הכפתור (בועת ה-required לא מוצגת בדפדפן-פנים של וואטסאפ/טלגרם) */
     let clientError = $state('');
     const thread = $derived(data.thread);
+    // רשימת החברות לעריכה: נגזרת מהנתונים (אחרי שמירה מוצג מה שנשמר), ומה שהוקלד דורס אותה עד אז.
+    // bind ולא value={…}: בדף שעבר SSR, value={…} נכתב מחדש לשדה בכל ריצה של אפקט התבנית
+    // (manageBusy בלחיצה על "שמור גישה") ומוחק את מה שהוקלד - באג של Svelte 5 בהידרציה.
+    let providersText = $derived((thread?.provider_emails ?? []).join(', '));
     const returnTo = '/support';
 
     const NET_ERROR = 'אין חיבור לשרת. מה שכתבתם נשמר בטופס - נסו שוב בעוד רגע.';
@@ -159,7 +163,7 @@
                         <input type="hidden" name="id" value={thread.documentId} />
                         <label>
                             חברות שירות עם גישה (מיילים רשומים באתר, מופרדים בפסיק)
-                            <input name="providers" dir="ltr" value={(thread.provider_emails ?? []).join(', ')} placeholder="company@example.com" />
+                            <input name="providers" dir="ltr" bind:value={providersText} placeholder="company@example.com" />
                         </label>
                         <div class="row">
                             <button class="btn sm" disabled={manageBusy}>שמור גישה</button>
