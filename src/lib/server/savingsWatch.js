@@ -6,16 +6,16 @@
 //
 // איך: בכל קריאה טרייה של הגיליון משווים את החיסכון השנתי *הגולמי* של כל
 // מבצע (בלי ברירות המחדל שבקוד, שמסתירות תא ריק) לערכים האחרונים שנשמרו.
-// ירידה באחד מהם = SMS לנמענים שב-SAVINGS_ALERT_TO. אחרי הבדיקה הערכים
+// ירידה באחד מהם = הודעה + SMS לסופר-אדמין ולאדמין רכישות קבוצתיות. אחרי הבדיקה הערכים
 // החדשים נשמרים כבסיס, כך שכל ירידה מתריעה פעם אחת ולא בכל צפייה.
 //
 // איפה נשמר הבסיס: רשומה שמורה ב-pg-campaigns (slug savings-watch), באותה
 // שיטה של siteContentStore — Vercel הוא serverless וזיכרון התהליך לא שורד.
 //
 // הגדרות (env, לא בגיט):
-//   SAVINGS_ALERT_TO — רשימה מופרדת בפסיקים של טלפונים ו/או אימיילים של
-//                      משתמשים (לאימייל נשלח לנייד שבפרופיל שלו).
-//   STRAPI_TOKEN     — טוקן שרת; בלעדיו אין שמירת בסיס ואין SMS.
+//   STRAPI_TOKEN     — טוקן שרת; בלעדיו אין שמירת בסיס ואין התראה.
+//   SAVINGS_ALERT_TO — אופציונלי: אימיילים (בפסיקים) במקום נמעני ברירת המחדל.
+// ה-SMS יוצא לנייד שבפרופיל של כל נמען (אותם משתמשים ביוצאים לחירות).
 // כל כשל נבלע ונרשם בלוג: הבדיקה לעולם לא מפילה את דף הבית.
 
 import { env } from '$env/dynamic/private';
@@ -68,44 +68,40 @@ async function saveBaseline(documentId, values) {
     if (!res.ok) throw new Error(`baseline save ${res.status}: ${(await res.text().catch(() => '')).slice(0, 150)}`);
 }
 
-/** טלפונים מ-SAVINGS_ALERT_TO; אימייל → הנייד שבפרופיל המשתמש. */
-async function resolvePhones() {
-    const entries = (env.SAVINGS_ALERT_TO || '').split(',').map((s) => s.trim()).filter(Boolean);
-    /** @type {string[]} */
-    const phones = [];
-    for (const e of entries) {
-        if (!e.includes('@')) { phones.push(e); continue; }
-        try {
-            const res = await api(`/api/users?filters[email][$eqi]=${encodeURIComponent(e)}`);
-            const users = res.ok ? await res.json() : [];
-            const phone = Array.isArray(users) ? users[0]?.phone : null;
-            if (phone) phones.push(phone);
-            else console.warn(`savingsWatch: no phone in profile for recipient #${entries.indexOf(e) + 1}`);
-        } catch (err) {
-            console.warn('savingsWatch: recipient lookup failed', err instanceof Error ? err.message : err);
-        }
-    }
-    return phones;
+/**
+ * מזהי Strapi של הנמענים. ברירת מחדל: הסופר-אדמין ואדמין רכישות קבוצתיות
+ * (המשתמשים משותפים לכל אתרי הרשת). SAVINGS_ALERT_TO (אימיילים) מחליף אותם.
+ * @returns {Promise<number[]>}
+ */
+async function resolveReceivers() {
+    const emails = (env.SAVINGS_ALERT_TO || '').split(',').map((s) => s.trim()).filter((s) => s.includes('@'));
+    const query = emails.length
+        ? emails.map((e, i) => `filters[email][$in][${i}]=${encodeURIComponent(e.toLowerCase())}`).join('&')
+        : 'filters[app_role][$in][0]=super_admin&filters[app_role][$in][1]=purchasing_admin';
+    const res = await api(`/api/users?${query}&pagination[limit]=50`);
+    if (!res.ok) throw new Error(`receivers lookup ${res.status}`);
+    const users = await res.json();
+    return Array.isArray(users) ? users.map((u) => u?.id).filter(Boolean) : [];
 }
 
-/** @param {string} message */
-async function sendAlert(message) {
-    const phones = await resolvePhones();
-    if (!phones.length) {
-        console.error('savingsWatch: drop detected but SAVINGS_ALERT_TO has no usable recipient —', message);
+/**
+ * הודעה לתיבת הניהול של כל נמען. ה-lifecycle של messages בבאקאנד שולח
+ * ממנה SMS לנייד שבפרופיל (adminSms.ts) - אותו מסלול של התראות הפרסום.
+ * השורה הראשונה היא גוף ה-SMS, והקישור האחרון בטקסט הוא הקישור שבו.
+ * @param {string} content
+ */
+async function sendAlert(content) {
+    const receivers = await resolveReceivers();
+    if (!receivers.length) {
+        console.error('savingsWatch: drop detected but no receiver resolved —', content.split('\n')[0]);
         return;
     }
-    const res = await api('/api/admin/sms/send', {
-        method: 'POST',
-        body: JSON.stringify({ message, recipients: phones.map((phone) => ({ phone })) }),
-    });
-    const body = await res.json().catch(() => null);
-    const failed = Array.isArray(body?.results) ? body.results.filter((/** @type {any} */ r) => !r.ok).length : null;
-    if (!res.ok || failed) {
-        console.error('savingsWatch: SMS send failed', res.status, `recipients=${phones.length}`, `failed=${failed ?? 'all'}`);
-    } else {
-        console.info(`savingsWatch: SMS sent to ${phones.length} recipient(s)`);
-    }
+    const results = await Promise.all(receivers.map((receiver) =>
+        api('/api/messages', { method: 'POST', body: JSON.stringify({ data: { receiver, content, read: false } }) }),
+    ));
+    const failed = results.filter((r) => !r.ok).map((r) => r.status);
+    if (failed.length) console.error('savingsWatch: alert rejected', failed, `of ${receivers.length}`);
+    else console.info(`savingsWatch: alert sent to ${receivers.length} admin(s)`);
 }
 
 /**
@@ -137,10 +133,8 @@ export async function watchSavings(raw) {
             const sum = (/** @type {Record<string, number>} */ o) => Object.values(o).reduce((s, v) => s + (Number(v) || 0), 0);
             const delta = sum(prev ?? {}) - sum(raw);
             await sendAlert(
-                `⚠️ רכישות קבוצתיות: החיסכון השנתי בגיליון ירד${delta > 0 ? ` ב-${delta.toLocaleString('he-IL')} ש"ח` : ''}.\n` +
-                `${drops.join('\n')}\n` +
-                `כנראה תא שרוקן בגיליון "סיכום רכישות קבוצתיות":\n` +
-                `https://docs.google.com/spreadsheets/d/1YGcal1HFy-q4hLJfBF5uml1CMUO4KqZRYnnp6ZneIH0/edit`,
+                `⚠️ רכישות קבוצתיות: החיסכון השנתי בגיליון ירד${delta > 0 ? ` ב-${delta.toLocaleString('he-IL')} ש"ח` : ''} (${drops.join(', ')}) - כנראה תא שרוקן בגיליון\n` +
+                `גיליון "סיכום רכישות קבוצתיות": https://docs.google.com/spreadsheets/d/1YGcal1HFy-q4hLJfBF5uml1CMUO4KqZRYnnp6ZneIH0/edit`,
             );
         }
     } catch (err) {
