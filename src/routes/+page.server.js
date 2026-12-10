@@ -2,6 +2,7 @@ import { fetchSatisfactionResponses } from '$lib/strapi.js';
 import { getMergedCampaignList } from '$lib/server/campaignsStore.js';
 import { fetchDashboardRows } from '$lib/server/dashboardSheet.js';
 import { getSiteContent, DEFAULT_MEMBERS } from '$lib/server/siteContentStore.js';
+import { watchSavings } from '$lib/server/savingsWatch.js';
 
 // ----- Google Sheet: מקור אמת לנתוני חברים וחיסכון -----
 // המבנה (לפי "סיכום רכישות קבוצתיות"):
@@ -45,6 +46,9 @@ const toNum = (v) => {
 async function loadSheetData(fetch) {
     const aggregated = structuredClone(DEFAULT_CAMPAIGNS);
     const members = DEFAULT_MEMBERS;
+    // החיסכון השנתי כפי שהוא בגיליון, בלי ברירות המחדל - בשביל התראת הירידה
+    /** @type {Record<string, number>} */
+    const rawAnnual = Object.fromEntries(Object.keys(CAMPAIGN_COLS).map((k) => [k, 0]));
     for (const row of await fetchDashboardRows(fetch)) {
         const label = row[LABEL_COL] || '';
         if (!label) continue;
@@ -56,10 +60,13 @@ async function loadSheetData(fetch) {
         } else if (isAnnualRow(label)) {
             for (const [name, col] of Object.entries(CAMPAIGN_COLS)) {
                 const v = toNum(row[col]);
+                rawAnnual[name] = v;
                 if (v > 0) aggregated[name] = { ...aggregated[name], annual: v };
             }
         }
     }
+    // SMS לצוות כשהמספר בגיליון יורד (תא שרוקן וכו'). מוגבל לפעם ב-5 דקות.
+    await watchSavings(rawAnnual);
     return { aggregated, members };
 }
 
