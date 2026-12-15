@@ -1,6 +1,7 @@
 // קליינט פשוט ל-Strapi - בלי תלות בחבילות נוספות.
 // משתמש ב-env שמותקן בזמן הריצה (SvelteKit/Vite מטעין אותו על הצד-שרת בלבד).
 import { env } from '$env/dynamic/private';
+import { assertWritable } from '$lib/server/viewAs.js';
 
 const STRAPI_URL = (env.STRAPI_URL || 'https://api.gofreeil.com').replace(/\/$/, '');
 
@@ -93,6 +94,7 @@ export async function strapiGet(path, params = {}, { fetch: f = fetch, timeoutMs
  *   (פרסומת עם תמונות base64): 3 שניות חותכות את ההעלאה באמצע והמשתמש מקבל שגיאה.
  */
 export async function strapiPost(path, data, { fetch: f = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+    assertWritable('POST', path); // "התחבר כ…": בצפייה בשם אדם אחר שום כתיבה לא יוצאת (viewAs.js)
     const url = `${STRAPI_URL}/api/${path}`;
     const res = await f(url, {
         method: 'POST',
@@ -111,6 +113,7 @@ export async function strapiPost(path, data, { fetch: f = fetch, timeoutMs = REQ
  * @param {{ fetch?: typeof fetch, jwt?: string }} [opts]
  */
 export async function strapiPut(path, data, { fetch: f = fetch, jwt = '' } = {}) {
+    assertWritable('PUT', path);
     const url = `${STRAPI_URL}/api/${path}`;
     /** @type {Record<string, string>} */
     const headers = { 'Content-Type': 'application/json' };
@@ -131,6 +134,7 @@ export async function strapiPut(path, data, { fetch: f = fetch, jwt = '' } = {})
  * @param {{ fetch?: typeof fetch, jwt?: string }} [opts]
  */
 export async function strapiDelete(path, { fetch: f = fetch, jwt = '' } = {}) {
+    assertWritable('DELETE', path);
     const url = `${STRAPI_URL}/api/${path}`;
     /** @type {Record<string, string>} */
     const headers = { 'Content-Type': 'application/json' };

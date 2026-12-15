@@ -1,6 +1,9 @@
 import { AUTH_COOKIE, authCookieOptions, fetchCurrentUser } from '$lib/auth.js';
 import { signedOutSince } from '$lib/server/signedOut.js';
 import { OWN_COOKIE, MARK_COOKIE, rememberSession, forgetSession } from '$lib/server/ownSession.js';
+import { json } from '@sveltejs/kit';
+import { LEGACY_VIEW_COOKIES, VIEW_AS_COOKIE, parseViewAs, setViewAs } from '$lib/server/viewAs.js';
+import { resolveViewAsTarget, viewAsName } from '$lib/server/viewAsAuth.js';
 
 /**
  * נתיב תמונות הפרסומות ציבורי לחלוטין ולא תלוי-משתמש, ולכן עוקף את שרשרת
@@ -42,9 +45,7 @@ export async function handle({ event, resolve }) {
         });
     }
 
-    // "הכנס כאורח" (תפריט הפרופיל): בלי זיהוי ובלי לגעת בעוגיות
-    const guest = event.cookies.get('view_as_user') === 'guest' && !/^\/(auth|api\/auth|logout|login)(\/|$)/.test(event.url.pathname);
-    if (guest || PUBLIC_IMAGE_PATH.test(event.url.pathname)) {
+    if (PUBLIC_IMAGE_PATH.test(event.url.pathname)) {
         event.locals.user = null;
         event.locals.jwt = null;
         return resolve(event);
@@ -77,5 +78,90 @@ export async function handle({ event, resolve }) {
         event.locals.user = null;
         event.locals.jwt = null;
     }
+    return viewAsHandle(event, resolve);
+}
+
+/** בקשות שמותרות גם בצפייה בשם אדם אחר: החלפה/חזרה, התחברות והתנתקות (/auth/logout) */
+const VIEW_AS_OPEN_PATH = /^\/(?:api\/view-as|auth|login)(?:\/|$)/;
+/** נתיבי ההתחברות — כניסה אליהם מבטלת את מצב האורח */
+const LOGIN_PATH = /^\/(?:auth|login)(?:\/|$)/;
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * תשובה לבקשת שינוי בזמן צפייה: הסבר ברור, בפורמט שהמסך ששלח אותה יודע להציג
+ * @param {Request} request @param {string} name
+ */
+function readOnlyResponse(request, name) {
+    const message = `👁️ זו צפייה בשם ${name}, לקריאה בלבד: שום שינוי לא נשמר ושום דבר לא נשלח בשמו/ה. כדי לפעול — "חזרה" בפס שבפינת המסך.`;
+    // form action של SvelteKit (use:enhance) — failure, כדי שהטופס יציג את ההודעה
+    if (request.headers.get('x-sveltekit-action') === 'true') {
+        return json({ type: 'failure', status: 403, data: JSON.stringify([{ error: 1, message: 1 }, message]) });
+    }
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html') && !accept.includes('application/json')) {
+        const safe = message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        return new Response(
+            `<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:sans-serif;padding:2em"><p>${safe}</p><p><a href="javascript:history.back()">← חזרה</a></p>`,
+            { status: 403, headers: { 'content-type': 'text/html; charset=utf-8' } },
+        );
+    }
+    return json({ success: false, ok: false, error: message, message }, { status: 403 });
+}
+
+/**
+ * "התחבר כ…" (lib/server/viewAs.js): מחליפים את הזהות עצמה, ולכן כל דף ו-API רואים את האדם הנבחר
+ * בדיוק כמו שהוא/היא — בלי קוד מיוחד בדפים. אורח = אין זהות. בשם אדם אחר — קריאה בלבד: בקשות
+ * שינוי נעצרות כאן. העוגייה לבדה לא נותנת כלום: ההרשאה נבדקת בכל בקשה מול הזהות האמיתית, שאומתה
+ * הרגע מול Strapi (viewAsAuth.js). הזהות של האדם נטענת לפי מזהה בטוקן השרת, ו-locals.jwt מתאפס:
+ * ה-JWT של המנהל/ת לא משמש בשום קריאה בזמן צפייה, ול-JWT של האדם אין לנו גישה.
+ * @param {import('@sveltejs/kit').RequestEvent} event
+ * @param {(event: import('@sveltejs/kit').RequestEvent) => Response | Promise<Response>} resolve
+ */
+async function viewAsHandle(event, resolve) {
+    const { cookies } = event;
+    for (const old of LEGACY_VIEW_COOKIES) if (cookies.get(old) !== undefined) cookies.delete(old, { path: '/' });
+    const choice = parseViewAs(cookies.get(VIEW_AS_COOKIE));
+    if (!choice) return resolve(event);
+
+    const real = event.locals.user;
+    const hadSession = !!event.locals.jwt;
+    event.locals.realUser = real;
+    const path = event.url.pathname;
+
+    if (choice.guest) {
+        if (LOGIN_PATH.test(path)) {
+            setViewAs(cookies, null);
+            return resolve(event);
+        }
+        event.locals.user = null;
+        event.locals.jwt = null;
+        event.locals.viewAs = { guest: true, id: '', name: '' };
+        return resolve(event);
+    }
+
+    // fetchCurrentUser לא מבחין בין "לא מחובר" לבין "Strapi לא ענה": יש עוגייה ואין זהות = תקלה רגעית
+    const found = real ? await resolveViewAsTarget(real, choice.id) : hadSession ? { unavailable: true } : { denied: true };
+    if ('denied' in found) {
+        setViewAs(cookies, null);
+        return resolve(event);
+    }
+    event.locals.jwt = null;
+    if ('unavailable' in found) {
+        // Strapi לא ענה: לא חוזרים לחשבון של המנהל/ת וגם לא מנחשים — בבקשה הזאת בלי זהות, וקריאה בלבד
+        event.locals.user = null;
+        event.locals.viewAs = { guest: false, id: choice.id, name: 'משתמש/ת' };
+        if (!READ_METHODS.has(event.request.method) && !VIEW_AS_OPEN_PATH.test(path)) {
+            return readOnlyResponse(event.request, 'משתמש/ת אחר/ת');
+        }
+        return resolve(event);
+    }
+
+    const name = viewAsName(found.target);
+    event.locals.viewAs = { guest: false, id: String(found.target.id), name };
+    if (!READ_METHODS.has(event.request.method) && !VIEW_AS_OPEN_PATH.test(path)) {
+        console.info(`[view-as] read-only: blocked ${event.request.method} ${path}`);
+        return readOnlyResponse(event.request, name);
+    }
+    event.locals.user = found.target;
     return resolve(event);
 }

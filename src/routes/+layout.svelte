@@ -102,6 +102,38 @@
 	// תמונת הפרופיל לא נטענה (קישור שפג / חסום) → חוזרים לאות הראשונה
 	let avatarBroken = $state(false);
 
+	// "התחבר כ…" בתפריט הפרופיל (ProfileQuickMenu): פותח את הבחירה של הפס הצף ViewAsUser.
+	// בזמן צפייה (עוגיית view_as_on) הדרך חזרה היא הפס עצמו, ולכן אין כאן שורות.
+	let viewingAs = $state(false);
+	$effect(() => {
+		viewingAs = /(?:^|;\s*)view_as_on=/.test(document.cookie);
+	});
+	async function enterGuest() {
+		try {
+			const res = await fetch("/api/view-as", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ mode: "guest" }),
+			});
+			const out = await res.json().catch(() => ({}));
+			if (res.ok && out?.success) {
+				location.href = "/";
+				return;
+			}
+			alert(out?.message || "לא הצלחנו לעבור לתצוגת אורח — נסו שוב");
+		} catch {
+			alert("בעיית תקשורת — לא עברנו לתצוגת אורח. נסו שוב");
+		}
+	}
+	let quickViews = $derived(
+		data?.isAdmin && !viewingAs
+			? [
+					{ icon: "👥", label: "התחבר כ…", pick: () => dispatchEvent(new Event("view-as:open")) },
+					{ icon: "👻", label: "הכנס כאורח", pick: enterGuest },
+				]
+			: [],
+	);
+
 	// ברכת SSO מקהילה: מופיעה כש-?welcome=community ויש משתמש מזוהה.
 	let showWelcome = $state(false);
 	onMount(() => {
@@ -166,11 +198,11 @@
 
 <!-- מסך פתיחה אחרי התחברות (מצטרפים / שבים) — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={displayName} />
-<!-- מתג "כניסה כמשתמש רגיל" למנהלים (צף בפינה) -->
+<!-- "התחבר כ…" למנהלים: צפייה בשם אדם אחר או כאורח, לקריאה בלבד (פס צף בפינה) -->
 <ViewAsUser admin={Boolean(data.isAdmin)} />
 <ProfileQuickMenu
-	items={data.user ? [{ href: '/profile', icon: '👤', label: 'האזור האישי' }, { href: '/advertise', icon: '📢', label: 'פרסום אצלנו' }, { href: '/about', icon: 'ℹ️', label: 'אודות' }] : []}
-	adminItems={[{ href: '/profile#admin', icon: '🛡️', label: 'ניהול' }, { href: '/admin/ads', icon: '📋', label: 'ניהול פרסומות' }]} userToggle={{ guest: true, admin: Boolean(data.isAdmin), superAdmin: Boolean(data.superAdmin) }}
+	items={data.user ? [{ href: '/profile', icon: '👤', label: 'האזור האישי' }, { href: '/advertise', icon: '📢', label: 'פרסום אצלנו' }, { href: '/about', icon: 'ℹ️', label: 'אודות' }, ...(data.isAdmin ? [{ href: '/profile#admin', icon: '🛡️', label: 'ניהול' }, { href: '/admin/ads', icon: '📋', label: 'ניהול פרסומות' }] : [])] : []}
+	views={quickViews}
 />
 {#if data?.superAdmin && !isAdminArea}
 	<SiteEditor verified={data.editVerified} />
