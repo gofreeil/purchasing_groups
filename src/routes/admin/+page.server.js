@@ -18,7 +18,9 @@ import { getAllRatings, needsReply } from '$lib/server/adminData.js';
  */
 export async function load({ locals, fetch }) {
     const user = locals.user;
-    if (!isAdmin(user)) return { authorized: false, user: user ?? null };
+    // בלי user: הדף משתמש ב-data.user של ה-layout הראשי (שדות ציבוריים בלבד). הרשומה המלאה של
+    // /users/me כוללת שדות סודיים (security_answer, totp_secret) ואסור שתגיע לדפדפן.
+    if (!isAdmin(user)) return { authorized: false };
 
     // הדירוגים ותוכן העסקאות מגיעים מ-Strapi ועלולים ליפול; כל השאר מקומי.
     const [memberships, members, ratings, campaigns] = await Promise.all([
@@ -61,7 +63,6 @@ export async function load({ locals, fetch }) {
 
     return {
         authorized: true,
-        user,
         superAdmin: isSuperAdmin(user),
         // כל עוד אין מאגר מאחורי membershipsSource, המסך אומר זאת במפורש
         // במקום להציג אפסים שנראים כמו נתונים.
