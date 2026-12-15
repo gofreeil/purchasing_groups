@@ -239,7 +239,11 @@
         {#each shown as ad, adIndex (ad.id)}
             <div class="promo-card">
                 <div class="ad-card-img">
-                    {#if ad.mainImage}
+                    {#if ad.mainImage && ad.adStyle?.readyMade === true}
+                        <!-- פרסומת מוכנה: כל התמונה נראית (contain), כמו באתר -->
+                        <img src={ad.mainImage} alt={ad.title} class="rm-img" />
+                        <span class="rm-badge" title="המפרסם העלה פרסומת גמורה משלו, והיא מוצגת כמו שהיא, בלי כותרת וסלוגן מעליה">פרסומת מוכנה</span>
+                    {:else if ad.mainImage}
                         <!-- אותו מיקום/זום שהמפרסם קבע - המנהל מאשר את מה שבאמת יוצג -->
                         <img src={ad.mainImage} alt={ad.title} use:adImgFit={parseAdImageFit(ad.mainImageFit)} />
                     {:else}
@@ -739,6 +743,24 @@
         height: 100%;
         object-fit: cover;
         display: block;
+    }
+    /* פרסומת מוכנה: התמונה כולה בתוך המשבצת, עם תווית קטנה */
+    .ad-card-img img.rm-img {
+        position: absolute;
+        inset: 0;
+        object-fit: contain;
+        background: #111827;
+    }
+    .rm-badge {
+        position: absolute;
+        right: 0.25rem;
+        bottom: 0.25rem;
+        padding: 0.1rem 0.4rem;
+        border-radius: 0.25rem;
+        background: rgba(0, 0, 0, 0.7);
+        color: #fcd34d;
+        font-size: 10px;
+        font-weight: 700;
     }
     .no-img {
         display: flex;

@@ -10,6 +10,7 @@
         bandCorners, logoCornerSide, legacyAdStyle,
         DEFAULT_SUB_FONT_SIZE, SUB_FONT_SIZE_MIN, SUB_FONT_SIZE_MAX,
         DEFAULT_SUB_LINE_HEIGHT, SUB_LINE_HEIGHT_MIN, SUB_LINE_HEIGHT_MAX,
+        READY_MADE_DESKTOP, READY_MADE_MOBILE,
     } from "$lib/adStyle.js";
     import { gradientStyle } from "$lib/adGradient.js";
     import { builderT, fmt } from "$lib/translations/builder.js";
@@ -307,6 +308,38 @@
     let previewMobileImage = $derived(mobileImage || mainImage);
     let previewMobileFit = $derived(mobileImage ? mobileImageFit : mainImageFit);
     let isDraggingMobile = $state(false);
+    // ===== פרסומת מוכנה =====
+    // מפרסם שכבר יש לו פרסומת גמורה (מעצב, קנבה) מעלה אותה כמו שהיא ולא
+    // עובר את שבעת השלבים. אותם שדות בדיוק: mainImage = הקובץ למחשב (טור
+    // הפרסומות), mobileImage = הקובץ לנייד. הדגל נוסע ב-landing._adStyle.readyMade,
+    // והאתר מציג את התמונה לבדה, בלי רצועה, כותרת וכפתור מעליה.
+    let readyMade = $state(false);
+    /** @type {{ main: { w: number, h: number } | null, mobile: { w: number, h: number } | null }} */
+    let rmDims = $state({ main: null, mobile: null });
+    let isDraggingRmMobile = $state(false);
+    // המידות האמיתיות של הקבצים, כדי להגיד למפרסם אם הם מתאימים למשבצת
+    $effect(() => {
+        if (!browser || !readyMade) return;
+        for (const [key, src] of /** @type {const} */ ([["main", mainImage], ["mobile", mobileImage]])) {
+            if (!src) { rmDims[key] = null; continue; }
+            const img = new Image();
+            img.onload = () => (rmDims[key] = { w: img.naturalWidth, h: img.naturalHeight });
+            img.src = src;
+        }
+    });
+    /**
+     * הערה על קובץ שלא במידות: יחס אחר = פסים כהים סביב, קטן מדי = מטושטש.
+     * @param {{ w: number, h: number } | null} d
+     * @param {{ w: number, h: number }} want
+     */
+    function rmDimsNote(d, want) {
+        if (!d || !d.w || !d.h) return "";
+        const ratioOff = Math.abs(d.w / d.h - want.w / want.h) / (want.w / want.h) > 0.04;
+        const small = d.w < want.w * 0.6;
+        if (!ratioOff && !small) return "";
+        const why = [ratioOff ? T.rmRatioOff : "", small ? T.rmTooSmall : ""].filter(Boolean).join(" ");
+        return fmt(T.rmDimsNote, { w: d.w, h: d.h, want: `${want.w}×${want.h}`, why });
+    }
     let title = $state("");
     let titleColor = $state("#ffffff");
     let titleFontSize = $state(1.15);
@@ -473,6 +506,7 @@
         mobSubY,
         mobCtaX,
         mobCtaY,
+        readyMade,
     });
 
     // שמירת מקום ללוגו בפינה שליד הכותרת - אותו כלל משותף של הטור הימני,
@@ -774,7 +808,14 @@
         e.preventDefault();
         e.stopPropagation();
         setActive(false);
-        await processImageFile(e.dataTransfer?.files?.[0], target);
+        const file = e.dataTransfer?.files?.[0];
+        // גרירה מתוך חלון דפדפן מביאה קישור ולא קובץ: בלי הסבר המפרסם
+        // בטוח שהתמונה נקלטה
+        if (!file) {
+            uploadIssue = { zone: target === "mobile" ? "main" : target, msg: T.rmDropNoFile };
+            return;
+        }
+        await processImageFile(file, target);
     }
 
     /** @param {Step} field */
@@ -888,6 +929,7 @@
             // ושמירה לא יאבדו אף אחד מהם. פרסומת ותיקה בלי עיצוב שמור מקבלת
             // את מה שהיא מוצגת בו בטור (legacyAdStyle).
             const st = ad.adStyle ?? legacyAdStyle(title);
+            readyMade = st.readyMade === true;
             logoShape = st.logoShape;
             logoBg = st.logoBg ?? "white";
             logoSize = st.logoSize ?? 36;
@@ -1026,6 +1068,7 @@
                     mobSubY = num0(d.mobSubY);
                     mobCtaX = num0(d.mobCtaX);
                     mobCtaY = num0(d.mobCtaY);
+                    readyMade = d.readyMade === true;
                     hoverText = d.hoverText ?? "";
                     cta = d.cta || "הקלק לפרטים והזמנות";
                     gradient = d.gradient ?? gradient;
@@ -1099,7 +1142,7 @@
             logo, logoOriginal, hasCircleCrop, logoShape, logoBg, logoSize, hoverLogo, hoverLogoX, hoverLogoY, hoverLogoSize, logoPosition, logoPositionExplicit, logoFreeX, logoFreeY,
             mainImage, mainImageObjectX, mainImageObjectY, mainImageZoom,
             mobileImage, mobileImageObjectX, mobileImageObjectY, mobileImageZoom, title, titleColor, titleOffsetY, titleFontSize, lpLogoAlign, lpLogoBg, lpLogoSize,
-            subtitle, subFontSize, subLineHeight, subAlign, mobTitleX, mobTitleY, mobSubX, mobSubY, mobCtaX, mobCtaY, hoverText, cta, gradient, diagHeight,
+            subtitle, subFontSize, subLineHeight, subAlign, mobTitleX, mobTitleY, mobSubX, mobSubY, mobCtaX, mobCtaY, readyMade, hoverText, cta, gradient, diagHeight,
             landingHeadline, landingPitch, landingExtended, landingImage, landingAdvantages,
             uniqueness, phone, whatsapp, website, email, address, hours, products,
         };
@@ -1134,6 +1177,12 @@
     let cardMissing = $derived.by(() => {
         /** @type {string[]} */
         const out = [];
+        // פרסומת מוכנה: הטקסט כבר בתוך התמונה, נדרשים רק הקובץ ושם לזיהוי
+        if (readyMade) {
+            if (!mainImage) out.push(T.rmMissingDesktop);
+            if (!title.trim()) out.push(T.rmMissingTitle);
+            return out;
+        }
         if (!mainImage) out.push(T.missMain);
         if (!title.trim()) out.push(T.missTitle);
         if (!subtitle.trim()) out.push(T.missSubtitle);
@@ -1311,6 +1360,126 @@
             </div>
         </div>
 
+        <!-- ========== בחירת דרך: לעצב כאן, או להעלות פרסומת מוכנה ========== -->
+        <div class="rm-switch" role="radiogroup" aria-label={T.rmSwitchAria}>
+            <button type="button" role="radio" aria-checked={!readyMade} class:active={!readyMade}
+                    onclick={() => (readyMade = false)}
+                    title={T.rmDesignTip}>🎨 {T.rmDesign}</button>
+            <button type="button" role="radio" aria-checked={readyMade} class:active={readyMade}
+                    onclick={() => (readyMade = true)}
+                    title={T.rmReadyTip}>🖼️ {T.rmReady}</button>
+        </div>
+
+        {#if readyMade}
+        <!-- ========== פרסומת מוכנה: שני קבצים במידות קבועות + שם ========== -->
+        <section class="step-card rm-panel">
+            <p class="step-help">{T.rmHelp}</p>
+
+            <div class="rm-grid">
+                <!-- מחשב: המשבצת בטור הפרסומות, בגודל האמיתי שלה (144×480) -->
+                <div class="rm-slot">
+                    <p class="rm-slot-title">🖥️ {T.rmDesktop} <span class="rm-req">*</span></p>
+                    <p class="rm-dims">
+                        <strong dir="ltr">{READY_MADE_DESKTOP.w} × {READY_MADE_DESKTOP.h}</strong>
+                        {T.rmPx} · {T.rmRatio} <span dir="ltr">3:10</span>
+                    </p>
+                    <label class="rm-zone rm-zone-desktop"
+                           class:dragging={isDraggingMain}
+                           ondragover={(e) => dragOver(e, (v) => (isDraggingMain = v))}
+                           ondragleave={(e) => dragLeave(e, (v) => (isDraggingMain = v))}
+                           ondrop={(e) => handleDrop(e, "main", (v) => (isDraggingMain = v))}>
+                        {#if mainImage}
+                            <img src={mainImage} alt={T.rmDesktop} />
+                            <button type="button" class="remove-x" onclick={(e) => { e.preventDefault(); clearImage("main"); }} aria-label={T.removeImage}>✕</button>
+                        {:else}
+                            <span class="rm-empty">
+                                <span aria-hidden="true">📤</span>
+                                {isDraggingMain ? T.dropHere : T.clickOrDrag}
+                                <small dir="ltr">{READY_MADE_DESKTOP.w}×{READY_MADE_DESKTOP.h}</small>
+                            </span>
+                        {/if}
+                        <input type="file" accept="image/*" onchange={(e) => handleImage(e, "main")} class="hidden-input" />
+                    </label>
+                    {#if rmDimsNote(rmDims.main, READY_MADE_DESKTOP)}
+                        <p class="rm-note">⚠️ {rmDimsNote(rmDims.main, READY_MADE_DESKTOP)}</p>
+                    {/if}
+                </div>
+
+                <!-- נייד: החלונית שנפתחת לגולש (ריבוע) -->
+                <div class="rm-slot">
+                    <p class="rm-slot-title">📱 {T.rmMobile}</p>
+                    <p class="rm-dims">
+                        <strong dir="ltr">{READY_MADE_MOBILE.w} × {READY_MADE_MOBILE.h}</strong>
+                        {T.rmPx} · {T.rmRatio} <span dir="ltr">1:1</span>
+                    </p>
+                    <label class="rm-zone rm-zone-mobile"
+                           class:dragging={isDraggingRmMobile}
+                           ondragover={(e) => dragOver(e, (v) => (isDraggingRmMobile = v))}
+                           ondragleave={(e) => dragLeave(e, (v) => (isDraggingRmMobile = v))}
+                           ondrop={(e) => handleDrop(e, "mobile", (v) => (isDraggingRmMobile = v))}>
+                        {#if mobileImage}
+                            <img src={mobileImage} alt={T.rmMobile} />
+                            <button type="button" class="remove-x" onclick={(e) => { e.preventDefault(); clearImage("mobile"); }} aria-label={T.removeImage}>✕</button>
+                        {:else}
+                            <span class="rm-empty">
+                                <span aria-hidden="true">📤</span>
+                                {isDraggingRmMobile ? T.dropHere : T.clickOrDrag}
+                                <small dir="ltr">{READY_MADE_MOBILE.w}×{READY_MADE_MOBILE.h}</small>
+                            </span>
+                        {/if}
+                        <input type="file" accept="image/*" onchange={(e) => handleImage(e, "mobile")} class="hidden-input" />
+                    </label>
+                    {#if mobileImage}
+                        {#if rmDimsNote(rmDims.mobile, READY_MADE_MOBILE)}
+                            <p class="rm-note">⚠️ {rmDimsNote(rmDims.mobile, READY_MADE_MOBILE)}</p>
+                        {/if}
+                    {:else}
+                        <p class="rm-hint">{T.rmMobileOptional}</p>
+                    {/if}
+                </div>
+            </div>
+
+            {#if uploadIssue.zone === "main"}
+                <p class="upload-issue" role="alert">⛔ {uploadIssue.msg}</p>
+            {/if}
+
+            <label class="rm-title">
+                <span>{T.rmTitleLabel} <span class="rm-req">*</span></span>
+                <input type="text" bind:value={title} maxlength="60"
+                       placeholder={T.rmTitlePh}
+                       title={T.rmTitleTip} />
+            </label>
+
+            <div class="step-nav-row">
+                <div class="help-wrap">
+                    <button type="button" onclick={openHelp} class="help-btn" aria-label={T.helpBtnAria}>
+                        <span aria-hidden="true">😩</span>
+                        <span>{T.helpBtn}</span>
+                        <span aria-hidden="true">🆘</span>
+                    </button>
+                </div>
+                <button type="button" class="step-nav-btn" onclick={goToLandingEditor}
+                        disabled={movingToLanding || !canLeaveToLanding}
+                        title={T.rmNextTip}>
+                    {movingToLanding ? T.movingLanding : T.rmNext}
+                </button>
+            </div>
+
+            <!-- החסימה מוסברת ליד הכפתור — מה חסר, ולא כפתור אפור בלי מילה -->
+            {#if !canLeaveToLanding}
+                <div class="step-block-note" role="alert">
+                    {#if cardMissing.length > 0}
+                        <p>{T.missingPre} <strong>{cardMissing.join(", ")}</strong>.</p>
+                    {/if}
+                    {#if overweight}
+                        <p>
+                            {fmt(T.tooHeavy, { w: fmtWeight(adWeightBytes), max: fmtWeight(AD_EFFECTIVE_LIMIT) })}{#if heaviestLabel}&nbsp;{T.heaviestPre} <strong>{heaviestLabel}</strong>){/if}.
+                        </p>
+                    {/if}
+                </div>
+            {/if}
+        </section>
+        {:else}
         <!-- ========== שתי עמודות: שלבים מימין, דמו חי משמאל ========== -->
         <div class="builder-cols">
             <div class="builder-steps">
@@ -2049,6 +2218,7 @@
             </aside>
 
         </div><!-- /.builder-cols -->
+        {/if}
 
     </div>
 {/if}
@@ -2349,6 +2519,70 @@
         width: 100%;
         aspect-ratio: 144 / 450; /* פרופורציית הבאנר האמיתי בצד ימין */
     }
+
+    /* ============== לעצב כאן / פרסומת מוכנה ============== */
+    .rm-switch {
+        display: flex; justify-content: center; gap: 0.4rem;
+        margin: 0 auto 1rem; padding: 0.25rem;
+        width: fit-content; max-width: 100%;
+        border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+    }
+    .rm-switch button {
+        border: none; border-radius: 999px; padding: 0.45rem 1rem;
+        background: transparent; color: #d1d5db;
+        font: inherit; font-size: 0.88rem; font-weight: 700;
+        cursor: pointer; transition: background 0.15s, color 0.15s;
+    }
+    .rm-switch button:hover { color: #fff; }
+    .rm-switch button.active { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
+    .rm-panel .step-help { margin-top: 0; }
+    .rm-grid {
+        display: flex; flex-wrap: wrap; gap: 1.5rem;
+        justify-content: center; align-items: flex-start;
+    }
+    .rm-slot {
+        display: flex; flex-direction: column; align-items: center;
+        gap: 0.35rem; max-width: 260px;
+    }
+    .rm-slot-title { margin: 0; color: #fff; font-weight: 800; font-size: 0.95rem; }
+    .rm-dims { margin: 0; color: #cbd5e1; font-size: 0.8rem; }
+    .rm-dims strong { color: #fbbf24; font-size: 0.95rem; }
+    .rm-req { color: #f87171; }
+    /* המשבצות בגודל האמיתי שבו הפרסומת מוצגת: 144×480 בטור, ריבוע בנייד */
+    .rm-zone {
+        position: relative; display: flex; align-items: center; justify-content: center;
+        border: 2px dashed rgba(245, 158, 11, 0.5); border-radius: 0.5rem;
+        background: #0f172a; cursor: pointer; overflow: hidden;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .rm-zone:hover { border-color: rgba(245, 158, 11, 0.85); }
+    .rm-zone.dragging { border-color: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18); }
+    .rm-zone-desktop { width: 144px; aspect-ratio: 3 / 10; }
+    .rm-zone-mobile { width: 240px; aspect-ratio: 1 / 1; }
+    /* contain: שום חלק מהפרסומת לא נחתך; קובץ ביחס אחר מקבל פסים כהים */
+    .rm-zone img { width: 100%; height: 100%; object-fit: contain; }
+    .rm-empty {
+        display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+        padding: 0.5rem; text-align: center;
+        color: #e5e7eb; font-size: 0.82rem; font-weight: 700;
+    }
+    .rm-empty > span { font-size: 1.6rem; }
+    .rm-empty small { color: #9ca3af; font-weight: 600; }
+    .rm-note, .rm-hint { margin: 0; font-size: 0.78rem; line-height: 1.45; text-align: center; }
+    .rm-note { color: #fde68a; }
+    .rm-hint { color: #9ca3af; }
+    .rm-title {
+        display: flex; flex-direction: column; gap: 0.3rem;
+        max-width: 28rem; margin: 1.1rem auto 0;
+        color: #fff; font-weight: 700; font-size: 0.88rem;
+    }
+    .rm-title input {
+        padding: 0.55rem 0.75rem; border-radius: 0.6rem;
+        border: 1px solid rgba(255, 255, 255, 0.15); background: #0f172a;
+        color: #fff; font: inherit; font-weight: 500;
+    }
+    .rm-title input:focus { outline: 2px solid #f59e0b; outline-offset: 1px; }
 
     /* ============== כרטיס שלב ============== */
     .step-card {

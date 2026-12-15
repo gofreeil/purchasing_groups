@@ -44,6 +44,7 @@
  *   mobSubY: number,
  *   mobCtaX: number,
  *   mobCtaY: number,
+ *   readyMade: boolean,
  * }} AdStyle
  * logoShape - ריבוע (פינות מעוגלות) או עיגול מלא
  * logoSize - גודל הלוגו בפיקסלים (ריבוע)
@@ -59,7 +60,19 @@
  * subLineHeight - רווח בין שורות תת-הכותרת (יחס, לא יחידה)
  * subAlign - יישור תת-הכותרת
  * mob* - הזזת הכותרת / תת-הכותרת / הכפתור בכרטיס הנייד, באחוזי רוחב הכרטיס (cqw)
+ * readyMade - פרסומת מוכנה: המפרסם העלה תמונה גמורה (עם הטקסט והלוגו בתוכה).
+ *             מוצגת כמו שהיא, בלי רצועה, כותרת, סלוגן וכפתור מעליה.
  */
+
+/**
+ * מידות הפרסומת המוכנה, בפיקסלים של הקובץ שהמפרסם מעלה.
+ * מחשב: הטור הימני רחב 144px, ולכן הכרטיס 144×480 (יחס 3:10), קרוב
+ * לגובה הכרטיס המעוצב (תמונה 144×450 + רצועת CTA); הקובץ כפול מזה כדי
+ * שיהיה חד במסכי רטינה. נייד: החלונית רחבה עד 384px, ריבוע 1:1 בגודל
+ * הסטנדרטי של פרסומות ברשתות.
+ */
+export const READY_MADE_DESKTOP = Object.freeze({ w: 300, h: 1000 });
+export const READY_MADE_MOBILE = Object.freeze({ w: 1080, h: 1080 });
 
 /** טווח ההזזה בנייד (באחוזי רוחב הכרטיס) */
 export const MOB_OFFSET_MIN = -50;
@@ -128,6 +141,7 @@ export const DEFAULT_AD_STYLE = {
     mobSubY: 0,
     mobCtaX: 0,
     mobCtaY: 0,
+    readyMade: false,
 };
 
 /** @param {number} v @param {number} lo @param {number} hi */
@@ -185,6 +199,7 @@ export function parseAdStyle(raw) {
         mobSubY: mobOffset(o.mobSubY),
         mobCtaX: mobOffset(o.mobCtaX),
         mobCtaY: mobOffset(o.mobCtaY),
+        readyMade: o.readyMade === true,
     };
 }
 

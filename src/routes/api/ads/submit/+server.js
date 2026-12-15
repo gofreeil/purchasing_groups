@@ -33,7 +33,10 @@ export async function POST({ request, fetch, locals }) {
         throw error(400, 'גוף הבקשה חייב להיות JSON תקין');
     }
 
+    // פרסומת מוכנה (תמונה גמורה מהמפרסם): הטקסט בתוך התמונה, אין סלוגן לדרוש
+    const readyMade = payload?.landing?._adStyle?.readyMade === true;
     for (const [k, label] of Object.entries(REQUIRED_LABELS)) {
+        if (readyMade && k === 'subtitle') continue;
         if (!payload?.[k] || typeof payload[k] !== 'string' || !payload[k].trim()) {
             throw error(400, `חסר למלא: ${label}`);
         }
@@ -60,7 +63,7 @@ export async function POST({ request, fetch, locals }) {
             name: user.username ?? user.name ?? '',
         },
         title: clip(payload.title, TITLE_MAX),
-        subtitle: payload.subtitle,
+        subtitle: typeof payload.subtitle === 'string' ? payload.subtitle : '',
         // עריכה של פרסומת קיימת: המזהה נבדק ב-submitAd מול זהות
         // המפרסם, ומזהה שאינו שלו נכנס כפרסומת חדשה במקום להחליף.
         // סופר-אדמין רשאי לערוך גם פרסומת של מפרסם אחר.

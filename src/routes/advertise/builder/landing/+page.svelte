@@ -451,6 +451,8 @@
                         mobSubY: d.mobSubY,
                         mobCtaX: d.mobCtaX,
                         mobCtaY: d.mobCtaY,
+                        // פרסומת מוכנה (תמונה גמורה מהמפרסם) - אין סלוגן וטקסט בריחוף לדרוש
+                        readyMade: d.readyMade,
                     }) ?? { ...DEFAULT_AD_STYLE };
                 }
             } catch {}
@@ -495,7 +497,13 @@
 
     // ===== ולידציה + שליחה =====
     let fieldsComplete = $derived(
-        Boolean(mainImage && title && subtitle && hoverText && (phone || website) && (landingHeadline || landingPitch)),
+        Boolean(
+            mainImage &&
+            title &&
+            (adStyleFromDraft.readyMade || (subtitle && hoverText)) &&
+            (phone || website) &&
+            (landingHeadline || landingPitch),
+        ),
     );
     // משקל המודעה בזמן אמת — חוסם שליחה עוד לפני הניסיון, עם הסבר
     let adWeightBytes = $derived.by(() => bodyBytes(buildPayloadSnapshot()));
@@ -510,10 +518,11 @@
     let missingFields = $derived.by(() => {
         /** @type {string[]} */
         const m = [];
-        if (!mainImage) m.push("תמונה ראשית");
-        if (!title) m.push("כותרת");
-        if (!subtitle) m.push("סלוגן");
-        if (!hoverText) m.push("טקסט ריחוף");
+        const rm = adStyleFromDraft.readyMade;
+        if (!mainImage) m.push(rm ? "קובץ הפרסומת המוכנה" : "תמונה ראשית");
+        if (!title) m.push(rm ? "שם העסק / כותרת" : "כותרת");
+        if (!rm && !subtitle) m.push("סלוגן");
+        if (!rm && !hoverText) m.push("טקסט ריחוף");
         if (!(phone || website)) m.push("דרך קשר (טלפון או אתר)");
         if (!(landingHeadline || landingPitch)) m.push("כותרת או פתיח לדף הנחיתה");
         return m;
@@ -1054,10 +1063,12 @@
                 </div>
 
                 <ul class="checklist">
-                    <li class:done={!!mainImage}><span>{mainImage ? "✅" : "⬜"}</span> התמונה הראשית</li>
-                    <li class:done={!!title}><span>{title ? "✅" : "⬜"}</span> כותרת הפרסומת</li>
-                    <li class:done={!!subtitle}><span>{subtitle ? "✅" : "⬜"}</span> סלוגן</li>
-                    <li class:done={!!hoverText}><span>{hoverText ? "✅" : "⬜"}</span> טקסט בריחוף</li>
+                    <li class:done={!!mainImage}><span>{mainImage ? "✅" : "⬜"}</span> {adStyleFromDraft.readyMade ? "הפרסומת המוכנה" : "התמונה הראשית"}</li>
+                    <li class:done={!!title}><span>{title ? "✅" : "⬜"}</span> {adStyleFromDraft.readyMade ? "שם העסק / כותרת" : "כותרת הפרסומת"}</li>
+                    {#if !adStyleFromDraft.readyMade}
+                        <li class:done={!!subtitle}><span>{subtitle ? "✅" : "⬜"}</span> סלוגן</li>
+                        <li class:done={!!hoverText}><span>{hoverText ? "✅" : "⬜"}</span> טקסט בריחוף</li>
+                    {/if}
                     <li class:done={!!(phone || website)}><span>{phone || website ? "✅" : "⬜"}</span> דרך ליצירת קשר</li>
                     <li class:done={products.length > 0}><span>{products.length > 0 ? "✅" : "⬜"}</span> מוצרים ({products.length})</li>
                     <li class:done={!!uniqueness}><span>{uniqueness ? "✅" : "⬜"}</span> מה מייחד אתכם</li>

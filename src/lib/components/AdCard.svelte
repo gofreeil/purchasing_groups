@@ -27,6 +27,22 @@
 	let cornerSide = $derived(logoCornerSide(st, Boolean(ad.logo)));
 </script>
 
+{#if st.readyMade}
+<!-- פרסומת מוכנה: התמונה שהמפרסם עיצב בעצמו, כמו שהיא. 3:10 = 144×480,
+     המידות שהבילדר מבקש (READY_MADE_DESKTOP). contain: קובץ ביחס אחר
+     מקבל פסים כהים ולא נחתך לו הטקסט. בלי רצועה, כותרת, לוגו וריחוף. -->
+<svelte:element
+	this={href ? "a" : "div"}
+	{href}
+	class="paid-ad paid-ad-ready"
+	class:is-live={!still}
+	aria-label={href ? ad.title : undefined}
+>
+	{#if ad.mainImage}
+		<img src={ad.mainImage} alt={ad.title} loading="lazy" decoding="async" />
+	{/if}
+</svelte:element>
+{:else}
 <svelte:element
 	this={href ? "a" : "div"}
 	{href}
@@ -100,6 +116,7 @@
 	</div>
 	{/if}
 </svelte:element>
+{/if}
 
 <style>
 	/* כרטיס פרסומת משלמת - עותק של הכרטיס בקהילה בשכונה. שם הוא בנוי
@@ -118,6 +135,18 @@
 	}
 	.paid-ad.is-live:hover {
 		transform: scale(1.05);
+	}
+	/* פרסומת מוכנה: התמונה לבדה, כל כולה נראית (contain) */
+	.paid-ad-ready {
+		width: 100%;
+		aspect-ratio: 3 / 10;
+		background: #111827;
+	}
+	.paid-ad-ready img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
 	}
 	/* aspect-ratio 144/450 = בדיוק היחס שהבילדר מציג בתצוגה החיה. המפרסם
 	   מכוון שם מיקום וזום על מסגרת צרה וגבוהה, ולכן חייבים לשמור את אותו
