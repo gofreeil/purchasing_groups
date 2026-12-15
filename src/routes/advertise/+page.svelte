@@ -8,6 +8,7 @@
     // הקוד עצמו לא מוצג בשום מקום בדף - מי שמזין אותו בשדה ההנחה עדיין מקבל פטור.
     import { FREE_PROMO, FREE_PROMO_DISCOUNT } from "$lib/freePromo.js";
     import { adPlans } from "$lib/adPlans.js";
+    import { AD_PAID_KEY, AD_PAID_AT_KEY, AD_PLAN_DAYS_KEY } from "$lib/adDraft.js";
     import Seo from "$lib/components/Seo.svelte";
 
     // דף הפרסום והמחשבון - הועתק מאתר "קהילה בשכונה" והותאם לקבוצות רכישה:
@@ -19,7 +20,7 @@
     const CONTACT_EMAIL = "freedomhasbegun@gmail.com";
     // המסלול שנבחר נשמר ל-localStorage כדי שהבילדר יציג "הפרסום ירוץ עד"
     // לפי התקופה האמיתית (עד שנה) ולא לפי חודש קבוע
-    const PLAN_DAYS_KEY = "ad_plan_days";
+    const PLAN_DAYS_KEY = AD_PLAN_DAYS_KEY;
 
     // ---- פרסומת אחת בלבד באתר — אותה מודעה בשני המסכים (כרטיסי מידע) ----
     const packages = [
@@ -197,8 +198,8 @@
     function uploadFree() {
         if (!browser) return;
         try {
-            localStorage.setItem("ad_paid", "1");
-            localStorage.setItem("ad_paid_at", new Date().toISOString());
+            localStorage.setItem(AD_PAID_KEY, "1");
+            localStorage.setItem(AD_PAID_AT_KEY, new Date().toISOString());
             // הקוד עובר לשלב השליחה, שם השרת מאמת אותו שוב בהגשה עצמה
             if (ownerCodeOk) sessionStorage.setItem(OWNER_CODE_KEY, discountInput.trim());
         } catch { /* ignore */ }

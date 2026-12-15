@@ -8,10 +8,10 @@ declare global {
 			user: Record<string, any> | null;
 			// ה-JWT של המשתמש מול Strapi - להעברה כ-Bearer בבקשות מאומתות
 			jwt: string | null;
-			/** "התחבר כ…" (lib/server/viewAs.js): הזהות האמיתית של המנהל/ת בזמן צפייה */
+			/** "צפה כ…" (lib/server/viewAs.js): הזהות האמיתית של המנהל/ת בזמן צפייה */
 			realUser?: Record<string, any> | null;
-			/** "התחבר כ…": בשם מי צופים בבקשה הזאת (guest = אורח). בצפייה בשם אדם — לקריאה בלבד, ו-jwt ריק */
-			viewAs?: { guest: boolean; id: string; name: string };
+			/** "צפה כ…": איך צופים בבקשה הזאת — גולש מחובר או אורח. לקריאה בלבד (jwt = של "גולש לדוגמה", רק ב-GET) */
+			viewAs?: { mode: 'member' | 'guest'; name: string };
 		}
 		// interface PageData {}
 		// interface PageState {}

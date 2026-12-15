@@ -9,7 +9,10 @@
 // צד-לקוח בלבד; כל הפונקציות בטוחות לקריאה ב-SSR.
 // ============================================================
 
-const KEY = 'pg-lead-outbox';
+import { accountKey } from '$lib/accountStorage.js';
+
+// לכל חשבון (accountStorage.js): בזמן "צפה כ…" טפסים של המנהל/ת לא נשלחים ולא נמחקים מהתור
+const KEY = accountKey('pg-lead-outbox');
 const MAX_AGE_MS = 30 * 86_400_000;
 
 /** @typedef {{ slug: string, variant: string, client_key: string, consent: boolean, values: Record<string, unknown>, elapsed: number, website: string, savedAt?: number }} LeadPayload */

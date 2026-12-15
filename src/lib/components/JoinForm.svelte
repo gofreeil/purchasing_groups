@@ -11,6 +11,7 @@
         JOIN_TEXTAREA_MAX,
     } from '$lib/joinForms.js';
     import { newClientKey, queueLead, sendLead } from '$lib/leadOutbox.js';
+    import { accountKey } from '$lib/accountStorage.js';
     import { blinkAttention } from '$lib/formFeedback.js';
 
     /** @type {{ slug: string, variant?: string, user?: any, onclose: () => void, ondone?: () => void }} */
@@ -22,7 +23,8 @@
     const MIN_FILL_MS = 2700;
 
     const form = $derived(joinFormFor(slug, variant));
-    const draftKey = $derived(`pg-join-draft-${slug}${variant ? `-${variant}` : ''}`);
+    // לכל חשבון (accountStorage.js): בזמן "צפה כ…" הפרטים שהמנהל/ת הקליד/ה לא ממלאים את הטופס
+    const draftKey = $derived(accountKey(`pg-join-draft-${slug}${variant ? `-${variant}` : ''}`));
 
     /** @type {Record<string, any>} */
     let values = $state({});

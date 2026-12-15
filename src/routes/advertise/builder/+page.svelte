@@ -13,7 +13,7 @@
     } from "$lib/adStyle.js";
     import { gradientStyle } from "$lib/adGradient.js";
     import { builderT, fmt } from "$lib/translations/builder.js";
-    import { AD_DRAFT_KEY, getAdEditTarget, setAdEditTarget, clearAdEditTarget } from "$lib/adDraft.js";
+    import { AD_DRAFT_KEY, AD_PAID_KEY, AD_PAID_AT_KEY, AD_PLAN_DAYS_KEY, getAdEditTarget, setAdEditTarget, clearAdEditTarget } from "$lib/adDraft.js";
     import {
         AD_EFFECTIVE_LIMIT, MAIN_IMAGE_MAX_BYTES,
         bodyBytes, fmtWeight, approxDataUrlBytes, compressImageToFit, compressLogoFile,
@@ -29,8 +29,8 @@
 
     // ===== שמירה מקומית =====
     const LS_KEY = AD_DRAFT_KEY;
-    const PAID_KEY = "ad_paid";
-    const PAID_AT_KEY = "ad_paid_at";
+    const PAID_KEY = AD_PAID_KEY;
+    const PAID_AT_KEY = AD_PAID_AT_KEY;
 
     const ADMIN_WA_NUMBER = "972508750632";
 
@@ -54,7 +54,7 @@
 
     // התקופה שנבחרה (במחירון או בעורך דף הנחיתה) - נשמרת ל-localStorage,
     // כדי ש"הפרסום ירוץ עד" ישקף את המסלול האמיתי (עד שנה) ולא חודש קבוע.
-    const PLAN_DAYS_KEY = "ad_plan_days";
+    const PLAN_DAYS_KEY = AD_PLAN_DAYS_KEY;
     let planDays = $state(30);
 
     /** @param {number} ms */

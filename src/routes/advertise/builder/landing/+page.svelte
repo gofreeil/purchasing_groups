@@ -4,7 +4,7 @@
     import { goto } from "$app/navigation";
     import { fitUrl, fitEmail } from "$lib/fieldLimits.js";
     import { adPlans, planFor, normalizePlanDays, DEFAULT_PLAN_DAYS } from "$lib/adPlans.js";
-    import { AD_DRAFT_KEY, getAdEditTarget } from "$lib/adDraft.js";
+    import { AD_DRAFT_KEY, AD_PAID_KEY, AD_PAID_AT_KEY, AD_PLAN_DAYS_KEY, getAdEditTarget } from "$lib/adDraft.js";
     import { DEFAULT_AD_STYLE, parseAdStyle, lpLogoStyle } from "$lib/adStyle.js";
     import {
         AD_BODY_LIMIT, AD_EFFECTIVE_LIMIT, SIDE_IMAGE_MAX_BYTES,
@@ -22,8 +22,8 @@
     // הפרסומת שנערכת עכשיו - נקבע בבילדר (?edit=) ונוסע איתנו לשליחה,
     // כך שהאישור יחליף בדיוק אותה ולא יוסיף פרסומת נוספת לידה.
     let editingAdId = $state("");
-    const PAID_KEY = "ad_paid";
-    const PAID_AT_KEY = "ad_paid_at";
+    const PAID_KEY = AD_PAID_KEY;
+    const PAID_AT_KEY = AD_PAID_AT_KEY;
 
     // ===== שערת גישה (כמו ב-builder הראשי) =====
     let accessGranted = $state(false);
@@ -313,7 +313,7 @@
     let payCodeChecking = $state(false);
     // תקופת הפרסום שהמפרסם בוחר — עוברת לאדמין ומקבעת את ברירת המחדל באישור.
     // נשמרת גם ל-localStorage כדי שהבילדר יציג "הפרסום ירוץ עד" לפי המסלול הזה.
-    const PLAN_DAYS_KEY = "ad_plan_days";
+    const PLAN_DAYS_KEY = AD_PLAN_DAYS_KEY;
     let payDuration = $state(DEFAULT_PLAN_DAYS);
     const payPlan = $derived(planFor(payDuration));
     const payDurationLabel = $derived(payPlan.label);
