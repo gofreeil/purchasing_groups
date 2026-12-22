@@ -140,6 +140,15 @@ const GENERIC = {
 export const OFFER_SLUG = 'offer';
 
 /**
+ * זמני (22.12.2026, בקשת המנהל): כפתורי ההצטרפות פותחים את טפסי גוגל, שהתשובות
+ * שלהם נרשמות בשיטס, ולא את JoinForm. false = חזרה לטופס של האתר.
+ * הקישורים של העסקאות: join_link / join_link_diesel ב-campaigns.js.
+ */
+export const USE_GOOGLE_FORMS = true;
+export const OFFER_GOOGLE_FORM =
+    'https://docs.google.com/forms/d/e/1FAIpQLSeK7H6wdZnAddeD7TuQwutsEYAT3AKkMh6L82gX797DVw8sRQ/viewform?usp=dialog';
+
+/**
  * @param {string} slug
  * @param {string} [variant]
  * @returns {JoinForm}

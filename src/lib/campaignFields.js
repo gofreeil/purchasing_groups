@@ -9,6 +9,7 @@
 // ============================================================
 
 import { clip, fitUrl, STRING_MAX } from '$lib/fieldLimits.js';
+import { USE_GOOGLE_FORMS } from '$lib/joinForms.js';
 
 /**
  * @typedef {Object} CampaignField
@@ -44,7 +45,7 @@ export const EDITABLE_FIELDS = [
 
     // ── הצטרפות ──
     { key: 'providers_line', label: 'שורת הספקים', type: 'text', group: 'join', hint: 'למשל: מסלולים בחברת רמי לוי, אקס פון, וויקום' },
-    { key: 'join_link', label: 'קישור הצטרפות', type: 'url', group: 'join', hint: 'מפעיל את כפתור ההצטרפות. הטופס עצמו הוא של האתר (לא טופס גוגל), והפניות מגיעות למסך הלידים' },
+    { key: 'join_link', label: 'קישור הצטרפות', type: 'url', group: 'join', hint: USE_GOOGLE_FORMS ? 'טופס גוגל שכפתור ההצטרפות פותח. הפניות נרשמות בשיטס של הטופס' : 'מפעיל את כפתור ההצטרפות. הטופס עצמו הוא של האתר (לא טופס גוגל), והפניות מגיעות למסך הלידים' },
     { key: 'join_link_diesel', label: 'קישור הצטרפות (סולר)', type: 'url', group: 'join', hint: 'רלוונטי לעסקת הדלק בלבד' },
     { key: 'join_cta_subtitle', label: 'שורת משנה לכפתור', type: 'textarea', group: 'join' },
 

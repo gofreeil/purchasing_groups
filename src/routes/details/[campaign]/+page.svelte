@@ -14,6 +14,7 @@
     import ShareResponseButton from "$lib/components/ShareResponseButton.svelte";
     import { responseOgMeta, responseSharePath } from "$lib/shareResponse.js";
     import JoinForm from "$lib/components/JoinForm.svelte";
+    import { USE_GOOGLE_FORMS } from "$lib/joinForms.js";
 
     /** @typedef {import('$lib/strapi.js').SatisfactionResponse} SatisfactionResponse */
     /**
@@ -200,11 +201,11 @@
         const timer = setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
         return () => clearTimeout(timer);
     });
-    // טופס ההצטרפות הוא של האתר עצמו (JoinForm) ולא טופס גוגל חיצוני.
+    // טופס ההצטרפות של האתר (JoinForm). כרגע כבוי - ראו USE_GOOGLE_FORMS.
     // null = סגור; '' = הטופס הרגיל; 'diesel' = טופס הסולר.
     /** @type {string | null} */
     let joinFormVariant = $state(null);
-    // "השארתי פרטים" נרשם רק אחרי שהטופס באמת נשלח
+    // "השארתי פרטים": אחרי שהטופס של האתר נשלח, או בלחיצה כשהטופס הוא של גוגל
     function noteJoined() {
         markJoined(campaign);
         joined = true;
@@ -239,6 +240,15 @@
             return;
         }
         track('join_click', campaign);
+        if (USE_GOOGLE_FORMS) {
+            noteJoined();
+            // בלי "noopener" בפרמטרים: איתו window.open תמיד מחזיר null, ואי אפשר לדעת
+            // שהדפדפן חסם את הלשונית (קורה באייפון אחרי הגלילה). נחסם - פותחים כאן.
+            const tab = window.open(url, "_blank");
+            if (tab) tab.opener = null;
+            else window.location.href = url;
+            return;
+        }
         joinFormVariant = variant;
     }
     function onWaGroupClick() {

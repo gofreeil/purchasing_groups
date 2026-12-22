@@ -20,7 +20,7 @@
 	import { OTHER_NETWORK_SITES } from "$lib/seo.js";
 	import JoinForm from "$lib/components/JoinForm.svelte";
 	import { flushOutbox } from "$lib/leadOutbox.js";
-	import { OFFER_SLUG } from "$lib/joinForms.js";
+	import { OFFER_SLUG, OFFER_GOOGLE_FORM, USE_GOOGLE_FORMS } from "$lib/joinForms.js";
 
 	let { data, children } = $props();
 
@@ -43,7 +43,7 @@
 		}
 	}
 
-	// "הוסף הצעה" שבתחתית האתר - טופס של האתר (במקום טופס גוגל)
+	// "הוסף הצעה" שבתחתית האתר - הטופס של האתר (כרגע כבוי - ראו USE_GOOGLE_FORMS)
 	let offerFormOpen = $state(false);
 
 	// טפסי הצטרפות שלא הצליחו להישלח (שרת/רשת נפלו) נשלחים שוב לבד:
@@ -509,11 +509,20 @@
 				<span class="footer-brand-text">{$t.footer.clickForActivity}</span>
 			</a>
 
-			<button
-				type="button"
-				class="add-business-btn footer-offer-btn"
-				onclick={() => (offerFormOpen = true)}>{$t.addOffer}</button
-			>
+			{#if USE_GOOGLE_FORMS}
+				<a
+					href={OFFER_GOOGLE_FORM}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="add-business-btn footer-offer-btn">{$t.addOffer}</a
+				>
+			{:else}
+				<button
+					type="button"
+					class="add-business-btn footer-offer-btn"
+					onclick={() => (offerFormOpen = true)}>{$t.addOffer}</button
+				>
+			{/if}
 
 			<nav class="footer-links" aria-label="ניווט תחתון">
 				<a href="/about">{$t.footer.aboutUs}</a>
