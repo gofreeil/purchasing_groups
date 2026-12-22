@@ -74,7 +74,8 @@ function fromStrapi(row) {
         // חותם התוכן של התמונות, לשימוש כ-?v= בכתובת שלהן: כך אפשר להגיש
         // אותן בקאש immutable ועדיין להחליף תמונה בלי שגולש יראה ישנה.
         // ראה adImageUrl / imageStamp.
-        imgVersion: imageStamp(logo, mainImage, mobileImage, ...landingImages),
+        // ברשימה הרזה (listApproved) אין תמונות לגזור מהן - השרת שולח את החותם
+        imgVersion: row.img_version ?? imageStamp(logo, mainImage, mobileImage, ...landingImages),
         // מודעות שנשלחו לפני הפיצ'ר - בלי fit; התצוגות משאירות אותן כפי שהיו
         mainImageFit: row.landing?._mainImageFit ? parseAdImageFit(row.landing._mainImageFit) : undefined,
         // התמונה הייעודית לנייד (ריק = הפופ-אפ משתמש בתמונה הראשית)
@@ -309,6 +310,9 @@ export async function listApproved({ fetch: f = fetch } = {}) {
         const data = await strapiGet(
             ENDPOINT,
             {
+                // light=1 (community-backend): 'data:' במקום כל תמונה. בלעדיו כל מופע קר משך
+                // ~5MB לפני שהדף נשלח. לקריאה בלבד - לא כותבים רשומה כזו חזרה ל-Strapi
+                light: 1,
                 'filters[ad_status][$eq]': 'approved',
                 sort: 'submitted_at:desc',
                 'pagination[pageSize]': 25,
@@ -435,17 +439,10 @@ export function withAdImageUrls(ad) {
  * @returns {Promise<{ mime: string, bytes: ArrayBuffer } | null>}
  */
 export async function getApprovedAdImage(id, kind, { fetch: f = fetch } = {}) {
-    const list = await listApproved({ fetch: f });
-    let ad = list.find((/** @type {any} */ a) => a.id === id);
-    // listApproved מסננת מושהות ופגות-תוקף ומוגבלת ל-25 הראשונות - אבל דף
-    // הנחיתה /ads/<id> של פרסומת *מושהית* עדיין נטען (הוא חוסם רק פגות תוקף).
-    // בלי הנפילה הזו כל התמונות שלו היו מחזירות 404 והדף היה נשבר.
-    // הנתיב האיטי רץ רק כשהתמונה לא בקאש של הקצה, כלומר כמעט אף פעם.
-    if (!ad) {
-        const direct = await getAd(id, { fetch: f });
-        if (direct?.status === 'approved') ad = direct;
-    }
-    if (!ad) return null;
+    // getAd ולא listApproved: הרשימה בלי תמונות, ומסננת מושהות - שדף הנחיתה
+    // שלהן עדיין נטען. רץ רק כשהתמונה לא בקאש של הקצה.
+    const ad = await getAd(id, { fetch: f });
+    if (ad?.status !== 'approved') return null;
     return decodeDataImage(pickImage(ad, kind));
 }
 
