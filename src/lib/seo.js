@@ -254,7 +254,7 @@ export function campaignServiceSchema(opts) {
 }
 
 /**
- * VideoObject — סרטון מוטמע (eitanium), כדי שגוגל יציג אותו בתוצאות עם תמונה ממוזערת.
+ * VideoObject — סרטון מוטמע (tv.gofreeil.com), כדי שגוגל יציג אותו בתוצאות עם תמונה ממוזערת.
  * name, thumbnailUrl ו-uploadDate הם שדות חובה של גוגל.
  * @param {{ name: string, description: string, thumbnailUrl: string, uploadDate: string, duration?: string, embedUrl: string, contentUrl?: string, transcript?: string }} opts
  */

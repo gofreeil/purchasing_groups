@@ -1,13 +1,13 @@
-// סרטון ההדרכה (eitanium) - מקור אחד לדף הבית ולדף אודותינו.
-export const VIDEO_ORIGIN = "https://eitanium.org";
+// סרטון ההדרכה (tv.gofreeil.com) - מקור אחד לדף הבית ולדף אודותינו.
+const VIDEO_ORIGIN = "https://tv.gofreeil.com";
 
-// פרטי הסרטון ל-VideoObject ולתמלול. מקור: דף הסרטון באיתניום (547) והכתוביות
+// פרטי הסרטון ל-VideoObject ולתמלול. מקור: דף הסרטון בחירות TV (video/6) והכתוביות
 // שלו (he.vtt). החלפת סרטון מחייבת לעדכן כאן את כל השדות.
 export const VIDEO = {
-    embedUrl: `${VIDEO_ORIGIN}/videoEmbed/547/%D7%A7%D7%91%D7%95%D7%A6%D7%95%D7%AA-%D7%A8%D7%9B%D7%99%D7%A9%D7%94-1`,
-    contentUrl: `${VIDEO_ORIGIN}/videos/video_261020161019_vd68e/index.mp4`,
-    thumbnailUrl: `${VIDEO_ORIGIN}/videos/video_261020161019_vd68e/video_261020161019_vd68e.jpg`,
-    uploadDate: "2026-10-20T01:10:19+03:00",
+    embedUrl: `${VIDEO_ORIGIN}/videoEmbed/6/%D7%A7%D7%91%D7%95%D7%A6%D7%95%D7%AA-%D7%A8%D7%9B%D7%99%D7%A9%D7%94`,
+    contentUrl: `${VIDEO_ORIGIN}/videos/video_261111201231_v382d/video_261111201231_v382d_720.mp4`,
+    thumbnailUrl: `${VIDEO_ORIGIN}/videos/video_261111201231_v382d/video_261111201231_v382d.jpg`,
+    uploadDate: "2026-11-11T20:12:31+02:00",
     duration: "PT2M7S",
     name: "קבוצות רכישה - איך חוסכים יחד בסלולר, באינטרנט, בגז ובחשמל",
     description:

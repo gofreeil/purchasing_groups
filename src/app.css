@@ -631,66 +631,21 @@ a {
     max-width: none;
 }
 
-.video-frame {
-    position: absolute;
-    inset: 0;
+/* הנגן הצף (embed-float.js מחירות TV): כניסה מונפשת, מתחת להדר ולמגירת האתרים,
+   ומעל פס הבית של האייפון */
+.video-container-large .tv-float {
+    z-index: 950 !important;
+    margin-bottom: env(safe-area-inset-bottom, 0px) !important;
+    animation: video-float-in 0.25s ease-out;
 }
 
-/* נגן צף (דסקטופ): נצמד לפינה השמאלית-תחתונה כשגוללים אל מתחת לסרטון */
-.video-frame.video-floating {
-    position: fixed;
-    inset: auto auto 1rem 1rem;
-    width: 360px;
-    aspect-ratio: 16 / 9;
-    z-index: 950;
-    background: #000;
-    border-radius: 12px;
-    overflow: hidden;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    animation: video-float-in 0.25s ease-out;
+.tv-float-close {
+    z-index: 951 !important;
+    margin-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes video-float-in {
     from { opacity: 0; transform: translateY(20px); }
-}
-
-.video-float-close {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    z-index: 2;
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.7);
-    color: #fff;
-    font-size: 0.85rem;
-    line-height: 26px;
-    cursor: pointer;
-}
-
-.video-float-close:hover {
-    background: rgba(0, 0, 0, 0.9);
-}
-
-/* נגן צף בנייד: קטן, בפינה הימנית-תחתונה (לשונית מגירת האתרים יושבת בקצה
-   השמאלי). z-index 950 נשאר מתחת להדר, למגירה ולשכבת הכיסוי שלה. */
-@media (max-width: 768px) {
-    .video-frame.video-floating {
-        inset: auto 0.6rem calc(0.75rem + env(safe-area-inset-bottom, 0px)) auto;
-        width: min(48vw, 220px);
-        border-radius: 10px;
-    }
-
-    .video-float-close {
-        width: 30px;
-        height: 30px;
-        line-height: 30px;
-        top: 4px;
-        right: 4px;
-    }
 }
 
 .video-row {
