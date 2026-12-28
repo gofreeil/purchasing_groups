@@ -137,6 +137,8 @@
                 </a>
             {/if}
         </header>
+        <!-- התראות לטלפון במכשיר הזה (push-client.js) -->
+        <gf-push style="margin:12px 0"></gf-push>
 
         <!-- ═══ כמה חסכתי ═══ -->
         <section class="savings">
